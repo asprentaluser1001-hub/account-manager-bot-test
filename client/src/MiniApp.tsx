@@ -2,6 +2,10 @@ import {useSlidingIndicator} from './useSlidingIndicator';
 import {useCallback,useEffect,useState} from 'react';
 import './miniApp.css';
 
+// Only permit Telegram usernames and group invites set by the site owner.
+const offersUrl = ((import.meta as ImportMeta & {env:{VITE_OFFERS_URL?:string}}).env.VITE_OFFERS_URL || '').trim();
+const hasOffers = /^https:\/\/t\.me\/(?:[a-zA-Z][\w]{3,31}|(?:\+|joinchat\/)[\w-]+)\/?$/.test(offersUrl);
+
 type Row={id:string;hours:number;amount:number;status:string;createdAt:string;expiresAt:string|null};
 type Slot={id:string;name:string;used:boolean;availableAt:string|null;resetPending:boolean};
 type Account={slots:Slot[];reservations:Array<{id:string;hours:number;startsAt:string;endsAt:string}>;user:{id:string;name:string};available:boolean;blocked:boolean;prices:Record<string,number>;supportUsername:string|null;active:{id:string;hours:number;startsAt:string|null;expiresAt:string;status:string;extensionRequested:boolean;extensionAllowed:boolean;extensionPending:boolean;extensionReason:string|null;credentials:{email:string;password:string}|null}|null;recent:Row[]};
@@ -40,6 +44,11 @@ export default function MiniApp(){
   {data&&<div className="pearl-tab-content">
    {tab==='home'&&<>
     <section className="mini-intro"><h1>Hello, {data.user.name.split(' ')[0]}</h1><p>Your access at a glance</p></section>
+    {hasOffers && <section className="mini-feature mini-support">
+     <h2>FlingRoulette offers</h2>
+     <p>Get booking deals in our Telegram group.</p>
+     <a className="mini-extend" href={offersUrl}>Join offers group ↗</a>
+    </section>}
     <Availability available={data.available}/>{data.blocked&&<div className="mini-feature mini-support"><h2>Booking paused</h2><p>Your ID needs password recovery. You can book again after the admin approves you.</p>{data.supportUsername&&<a className="mini-extend" href={`https://t.me/${data.supportUsername}`}>Contact admin</a>}</div>}
     {active?<article className="mini-feature"><div className="mini-feature-head"><h2>Current booking</h2><span className="mini-pill"><span/>Active</span></div><div className="mini-active"><div className="mini-clock" aria-hidden="true">◷</div><div><h3>{duration(active.hours)} access</h3><strong>{remaining(active.expiresAt,now)} left</strong><div className="mini-progress" role="progressbar" aria-label="Booking time remaining" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}><span style={{width:`${progress}%`}}/></div><p>Ends {date(active.expiresAt)} at {time(active.expiresAt)}</p></div></div>{active.credentials&&<div className="mini-credentials"><p><strong>ID / Login</strong><br/>{active.credentials.email}</p><p><strong>Password</strong><br/>{active.credentials.password}</p><p className="mini-hint">Booking {active.id} · Only you can view these credentials.</p></div>}{active.hours===0.5?<p className="mini-hint">30-minute bookings cannot be extended.</p>:active.status==='delivery_failed'?<p className="mini-hint">There is an access issue. Contact support before extending.</p>:<button className="mini-extend" disabled={busy||!active.extensionAllowed||Date.parse(active.expiresAt)<=now} onClick={requestExtension}>{active.extensionAllowed?(active.extensionPending?'Resume extension payment · ₹50':'◷  Extend +1 hour · ₹50'):active.extensionReason||'Extension unavailable'} <span>›</span></button>}</article>
     :<article className="mini-feature mini-empty"><h2>Ready when you are</h2><p>Choose a plan to book your access. Time starts after confirmation.</p>{data.available?<button className="mini-primary" disabled={busy||data.blocked} onClick={()=>book(1)}>⚡  Book 1 hour · ₹{data.prices[1]||100} <span>›</span></button>:<p className="mini-hint">All IDs are used. View the next available slot and book in advance.</p>}</article>}
