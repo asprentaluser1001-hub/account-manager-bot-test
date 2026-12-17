@@ -11,10 +11,10 @@
 [data-glass]{--paper:#f7faff;--ink:#101728;--muted:#35405a;--wash:49%;--edge:#ffffffba;--button:color-mix(in srgb,var(--tone) 80%,#00248b);--on-button:white}
 [data-glass=dark]{--paper:#0c1324;--ink:#fff;--muted:#e0e9ff;--wash:69%;--edge:#ffffff50}
 @media(prefers-color-scheme:dark){[data-glass=auto]{--paper:#0c1324;--ink:#fff;--muted:#e0e9ff;--wash:69%;--edge:#ffffff50}}
-html body :is(.mini-shell,.glass-demo)[data-glass]{background:var(--paper);color:var(--ink);--pearl-ink:var(--ink);--pearl-muted:var(--muted);--pearl-edge:var(--edge)}
-html body :is(.mini-shell,.glass-demo)[data-glass]::before,
-html body :is(.mini-shell,.glass-demo)[data-glass]::after{content:"";pointer-events:none;inset:0;position:fixed;z-index:0;background:var(--wall) var(--x) var(--y)/cover no-repeat;transform-origin:var(--x) var(--y);transform:scale(var(--zoom));filter:blur(var(--blur)) brightness(var(--light))}
-html body :is(.mini-shell,.glass-demo)[data-glass]::after{background:color-mix(in srgb,var(--paper) var(--wash),transparent);transform:none;filter:none}
+html body :is(.mini-shell,.glass-demo,.v6-shell)[data-glass]{background:var(--paper);color:var(--ink);--pearl-ink:var(--ink);--pearl-muted:var(--muted);--pearl-edge:var(--edge)}
+html body :is(.mini-shell,.glass-demo,.v6-shell)[data-glass]::before,
+html body :is(.mini-shell,.glass-demo,.v6-shell)[data-glass]::after{content:"";pointer-events:none;inset:0;position:fixed;z-index:0;background:var(--wall) var(--x) var(--y)/cover no-repeat;transform-origin:var(--x) var(--y);transform:scale(var(--zoom));filter:blur(var(--blur)) brightness(var(--light))}
+html body :is(.mini-shell,.glass-demo,.v6-shell)[data-glass]::after{background:color-mix(in srgb,var(--paper) var(--wash),transparent);transform:none;filter:none}
 html body .glass-demo[data-glass]::before,html body .glass-demo[data-glass]::after{position:absolute}
 html body :is(.mini-shell,.glass-demo)[data-glass] :is(.mini-feature,.mini-plan,.mini-availability,.mini-history-row,.mini-nav.pearl-slider,.mini-credentials,.mini-close,.mini-top-dot){
  background:color-mix(in srgb,var(--paper) var(--surface),transparent);
@@ -51,3 +51,36 @@ html body .mini-shell[data-glass] .mini-nav.pearl-slider>button.selected svg{str
 html body .mini-shell[data-glass] .mini-inner :is(.mini-top small,.mini-intro p,.mini-page>p){color:var(--muted);text-shadow:none}
 html body .mini-shell[data-glass] .mini-active .glass-ring{margin:0;min-height:0}
 html body .mini-shell[data-glass] .mini-feature select{box-shadow:none;opacity:1}
+
+/* Dashboard and login use the same layer and palette as the Mini App. */
+html body .v6-shell[data-glass]{
+ --pearl-glass:color-mix(in srgb,var(--paper) var(--surface),transparent);
+ --pearl-accent:color-mix(in srgb,var(--tone) 55%,var(--ink));
+ --pearl-shadow:inset 0 1px 3px #fff5,0 10px 32px #142b661c;
+ --v3-ink:var(--ink);--v3-line:var(--edge);--v3-green:var(--pearl-accent);
+}
+html body .v6-shell[data-glass]::before{z-index:-2}
+html body .v6-shell[data-glass]::after{z-index:-1}
+html body .v6-shell[data-glass] :is(.v3-header,.admin-tabs.pearl-slider,.v3-booking-tabs,.admin-panel,.v3-glass,.v3-metric,.v3-control-card,.v7-accordion,.v3-overview-card){
+ background:var(--pearl-glass);border:1px solid var(--edge);box-shadow:var(--pearl-shadow);color:var(--ink)}
+html body .v6-shell[data-glass] :is(.admin-tabs.pearl-slider,.v3-booking-tabs){border-radius:40px;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+html body .v6-shell[data-glass] :is(.admin-tabs,.v3-booking-tabs).pearl-slider::before{
+ background:color-mix(in srgb,var(--tone) 22%,var(--paper));border:1px solid var(--edge);border-radius:36px}
+html body .v6-shell[data-glass] :is(.admin-tabs,.v3-booking-tabs).pearl-slider button{color:var(--ink);text-shadow:none}
+html body .v6-shell[data-glass] .admin-tabs.pearl-slider button.active svg{color:var(--pearl-accent)}
+html body .v6-shell[data-glass] :is(.admin-primary,button.bg-slate-900,.v3-manage,.v3-mark){
+ background:linear-gradient(165deg,color-mix(in srgb,var(--button),white 4%),var(--button));color:var(--on-button)!important;
+ border-radius:24px;border:1px solid #ffffff97;box-shadow:inset 0 2px 4px #fff7,0 6px 18px #1840ab27}
+html body .v6-shell[data-glass] :is(.admin-secondary,.v3-header button:not(.active),input:not([type=color]),select,textarea){
+ color:var(--ink);background-color:color-mix(in srgb,var(--paper) 84%,transparent);border-color:var(--edge)}
+html body .v6-shell[data-glass] .v3-header nav button:not(.active){background:transparent}
+html body .v6-shell[data-glass] :is(.v3-header h1,.v3-header p,.v3-overview-heading h2,.v3-overview-heading p:last-child,.v7-accordion-trigger,.v7-accordion-trigger small,.text-slate-900,.text-slate-800,.text-slate-700,.text-slate-600,.text-slate-500,.text-slate-400,.v7-appearance-settings>p,.v3-metric strong,.v3-section-head span){color:var(--ink);text-shadow:none}
+html body .v6-shell[data-glass] .glass-demo{--pearl-ink:var(--ink);--pearl-muted:var(--muted)}
+html body .v6-shell[data-glass] .glass-demo .mini-feature{color:var(--ink)}
+html body .v6-shell[data-glass] .glass-demo .mini-primary{color:var(--on-button)}
+html body .v6-shell[data-glass] .v3-main :is(.v3-metric span,.v3-metric strong,.v3-overview-heading h2,.v3-overview-heading p,.v3-today,.v3-chart-day,.v3-booking-info small,.v3-section-head h3){color:var(--ink);text-shadow:none}
+html body .v6-shell[data-glass] .v3-main :is(.v3-today,.v3-metric-icon){background:color-mix(in srgb,var(--tone) 22%,var(--paper))}
+html body .v6-shell[data-glass] .v3-main :is(.v3-overview-card,.v3-control-card,.v3-glass,.admin-panel,.v7-accordion){background:var(--pearl-glass)}
+html body .v6-shell[data-glass] .v3-header :is(h1,p,button,button.active,button span){color:var(--ink);text-shadow:none}
+html body .v6-shell[data-glass] .v3-header .v3-mark{color:var(--on-button)!important;background:transparent}
+html body .v6-shell[data-glass] .v3-main .v3-chart-track i{background-color:var(--tone)}

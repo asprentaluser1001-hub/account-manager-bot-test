@@ -1,4 +1,4 @@
-import GlassEditor from './Glass';
+import GlassEditor, {useSharedGlass} from './Glass';
 import {Accordion,AccordionGroup} from './Accordion';
 import AppearanceSettings from './AppearanceSettings';
 import {useAppearance} from './appearance';
@@ -107,6 +107,7 @@ const ICONS = {
 // ─── Login ────────────────────────────────────────────────────────────────
 
 function Login({ onLogin }: { onLogin: (token: string) => void }) {
+  const sharedGlass = useSharedGlass();
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -132,7 +133,7 @@ function Login({ onLogin }: { onLogin: (token: string) => void }) {
   }
 
   return (
-    <div className="v3-shell v4-shell v6-shell v3-login min-h-screen flex items-center justify-center p-5 bg-slate-50">
+    <div {...sharedGlass} className="v3-shell v4-shell v6-shell v3-login min-h-screen flex items-center justify-center p-5 bg-slate-50">
       <form onSubmit={submit} className="v3-glass w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-sm p-7">
         <div className="flex items-center gap-2.5 mb-1">
           <BrandMark />
@@ -321,6 +322,7 @@ function AutoResetPicker({
 // ─── Dashboard ──────────────────────────────────────────────────────────────
 
 function Dashboard({ token, onLogout }: { token: string; onLogout: () => void }) {
+  const sharedGlass = useSharedGlass();
   const requestedTab=new URLSearchParams(window.location.search).get('tab');
   type Tab = 'overview' | 'accounts' | 'manual' | 'finance' | 'history' | 'settings';
   const [activeTab, setActiveTab] = useState<Tab>(()=>requestedTab==='approvals'?'history':['overview','accounts','manual','finance','history','settings'].includes(String(requestedTab))?requestedTab as Tab:'overview');
@@ -582,7 +584,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
     'w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400';
 
   return (
-    <div className="v3-shell v4-shell v6-shell min-h-screen bg-slate-50">
+    <div {...sharedGlass} className="v3-shell v4-shell v6-shell min-h-screen bg-slate-50">
       {/* Header */}
       <header className="v3-header bg-white border-b border-slate-200 sticky top-0 z-10">
         <div className="max-w-3xl mx-auto px-4 sm:px-5 h-16 flex items-center justify-between">
@@ -612,7 +614,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
             <Accordion title="Notifications" description="Booking alerts on this device">
               <section className="admin-panel" aria-label="Notification settings"><p className="text-sm text-slate-600 mb-4">Get booking alerts on this device.</p><button onClick={enablePush} disabled={pushState==='checking'||pushState==='unsupported'} className="admin-secondary" type="button">{pushState==='on'?'● Alerts on':pushState==='checking'?'Checking alerts…':pushState==='unsupported'?'Notifications unavailable':'🔔 Enable alerts'}</button></section>
             </Accordion>
-            <Accordion title="Mini App glass" description="Preview a customer background and glass controls"><GlassEditor token={token} /></Accordion>
+            <Accordion title="Shared glass" description="One design for admin and Mini App"><GlassEditor token={token} /></Accordion>
             <Accordion title="Wallpaper" description="Upload a wallpaper or restore Pearl"><AppearanceSettings token={token} mode="wallpaper" /></Accordion>
             <Accordion title="Accent theme" description="Choose colors for buttons and icons"><AppearanceSettings token={token} mode="accent" /></Accordion>
             <Accordion title="Payments" description="Checkout and payment options"><PaymentSettingsPanel token={token} /></Accordion>

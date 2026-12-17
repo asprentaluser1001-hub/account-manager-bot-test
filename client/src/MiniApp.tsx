@@ -1,4 +1,4 @@
-import {useMiniGlass} from './Glass';
+import {useSharedGlass} from './Glass';
 import {useSlidingIndicator} from './useSlidingIndicator';
 import {useCallback,useEffect,useState} from 'react';
 import './miniApp.css';
@@ -34,7 +34,7 @@ export default function MiniApp(){
  }catch(e){setError(e instanceof Error?e.message:'Could not request extension')}finally{setBusy(false)}}
  async function selectAdvancePlan(hours:number){setAdvanceHours(hours);try{const response=await fetch(`/api/miniapp/me?hours=${hours}`,{headers:{'X-Telegram-Init-Data':initData},cache:'no-store'});const body=await response.json();if(!response.ok)throw new Error(body.error);setSlots(body.slots)}catch(e){setError(e instanceof Error?e.message:'Could not check slots')}}
  const active=data?.active,progress=active?.startsAt?Math.max(0,Math.min(100,100*(Date.parse(active.expiresAt)-now)/(Date.parse(active.expiresAt)-Date.parse(active.startsAt)||1))):0,hasBooking=!!data?.recent.length,plans=Object.entries(data?.prices||{}).sort(([a],[b])=>Number(a)-Number(b));
- const glass=useMiniGlass();
+ const glass=useSharedGlass();
  return <div className="mini-shell" {...glass}><div className="mini-inner">
   <header className="mini-top"><button aria-label="Close" onClick={()=>window.Telegram?.WebApp?.close()} className="mini-close">×</button><span className="mini-logo">F</span><div><strong>FlingRoulette</strong><small>Your bookings</small></div><span className="mini-top-dot" aria-hidden="true">•••</span></header>
   {error&&<p className="mini-error" role="alert">{error}</p>}{notice&&<p className="mini-notice" role="status">{notice}</p>}

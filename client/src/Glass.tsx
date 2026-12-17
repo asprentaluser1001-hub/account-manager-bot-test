@@ -28,19 +28,25 @@ function glass(settings:Settings|null,image:string|null){
   return {'data-glass':mode,style};
 }
 
-export function useMiniGlass(){
+export function useSharedGlass(){
   const [saved,setSaved]=useState<Saved|null>(null);
   useEffect(()=>{
     const controller=new AbortController();
-    let pending=false;
+    let pending=false, generation=0;
+    function published(event:Event){
+      generation++;
+      setSaved((event as CustomEvent<Saved>).detail);
+    }
+    window.addEventListener('glass-published',published);
     async function refresh(){
       if(document.hidden||pending)return;
       pending=true;
+      const start=generation;
       try{
         const r=await fetch(endpoint,{cache:'no-store',signal:controller.signal});
         if(r.ok){
           const next=await r.json();
-          setSaved(old=>old?.revision===next.revision?old:next);
+          if(start===generation)setSaved(old=>old?.revision===next.revision?old:next);
         }
       }catch{/* Keep the previous theme if offline. */}
       finally{pending=false;}
@@ -48,7 +54,7 @@ export function useMiniGlass(){
     void refresh();
     const id=setInterval(refresh,30000);
     document.addEventListener('visibilitychange',refresh);
-    return ()=>{controller.abort();clearInterval(id);document.removeEventListener('visibilitychange',refresh);};
+    return ()=>{window.removeEventListener('glass-published',published);controller.abort();clearInterval(id);document.removeEventListener('visibilitychange',refresh);};
   },[]);
   return glass(saved?.settings??null,saved?.image??null);
 }
@@ -89,7 +95,7 @@ export default function GlassEditor({token}:{token:string}){
       if(!r.ok)throw Error();
       const value=await r.json();
       if(!controller.signal.aborted)restore(value);
-    }).catch(()=>{if(!controller.signal.aborted)setNote('Unable to load Mini App appearance. Reload to retry.');});
+    }).catch(()=>{if(!controller.signal.aborted)setNote('Unable to load shared glass settings. Reload to retry.');});
     return ()=>controller.abort();
   },[]);
   async function choose(file:File){
@@ -100,21 +106,23 @@ export default function GlassEditor({token}:{token:string}){
   }
   async function publish(reset=false){
     if(!saved||busy)return;
-    if(reset&&!window.confirm('Remove the Mini App override and its wallpaper? The shared appearance will be used again.'))return;
+    if(reset&&!window.confirm('Remove glass and its wallpaper from both pages? Both will return to the original appearance.'))return;
     setBusy(true);setNote('');
     try{
       const r=await fetch(endpoint,{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
         body:JSON.stringify({revision:saved.revision,settings:reset?null:draft,image:reset?null:image===saved.image?'keep':image})});
       if(!r.ok)throw Error((await r.json().catch(()=>null))?.error||'Could not publish. Check the image size and try again.');
-      restore(await r.json());
-      setNote(reset?'Shared appearance restored.':'Published. Open Mini Apps refresh within 30 seconds.');
+      const next=await r.json();
+      restore(next);
+      window.dispatchEvent(new CustomEvent('glass-published',{detail:next}));
+      setNote(reset?'Shared appearance restored.':'Published. Open pages refresh within 30 seconds.');
     }catch(e){setNote(e instanceof Error?e.message:'Could not publish.');}
     finally{setBusy(false);}
   }
   return <div className="v7-appearance-settings">
-    <p>Mini App only · {saved?.settings?'Glass active':'Shared appearance active'}. Published images are public. Use a photo without private details.</p>
+    <p>Admin and Mini App · {saved?.settings?'Glass active':'Shared appearance active'}. Published images are public. Use a photo without private details.</p>
     {saved&&<fieldset disabled={busy} className="glass-editor">
-      <div className="glass-demo" {...glass(draft,image)} aria-label="Mini App preview">
+      <div className="glass-demo" {...glass(draft,image)} aria-label="Shared glass preview">
         <div className="mini-feature"><strong>Current booking</strong>
           <div className="glass-ring" style={{'--left':'72%'} as CSSProperties}>42:18</div>
           <span className="mini-primary">Book access</span>
@@ -134,7 +142,7 @@ export default function GlassEditor({token}:{token:string}){
         </label>)}
       </div>
       <div className="v7-setting-actions">
-        <button className="admin-primary" type="button" onClick={()=>void publish()}>Publish to Mini App</button>
+        <button className="admin-primary" type="button" onClick={()=>void publish()}>Publish to both</button>
         <button className="admin-secondary" type="button" onClick={()=>{restore(saved);setNote('Preview reset.');}}>Discard edits</button>
         {saved.settings&&<button type="button" className="admin-secondary" onClick={()=>void publish(true)}>Restore shared appearance</button>}
       </div>
