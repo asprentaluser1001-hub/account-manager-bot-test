@@ -48,3 +48,6 @@ html body .mini-shell[data-glass] .mini-support svg{color:var(--ink)}
 html body .mini-shell[data-glass] .mini-section-head button{background:var(--paper);color:var(--ink)!important;border-radius:14px;padding:6px 12px}
 html body .mini-shell[data-glass] .mini-active .mini-progress{display:block;position:absolute;clip-path:inset(50%);width:1px;height:1px}
 html body .mini-shell[data-glass] .mini-nav.pearl-slider>button.selected svg{stroke:color-mix(in srgb,var(--tone) 55%,var(--ink))}
+html body .mini-shell[data-glass] .mini-inner :is(.mini-top small,.mini-intro p,.mini-page>p){color:var(--muted);text-shadow:none}
+html body .mini-shell[data-glass] .mini-active .glass-ring{margin:0;min-height:0}
+html body .mini-shell[data-glass] .mini-feature select{box-shadow:none;opacity:1}

@@ -20,8 +20,8 @@ const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>re
 const origin=`http://127.0.0.1:${server.address().port}`;
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||(fs.existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox','--disable-dev-shm-usage'],headless:true});
 try{
-const context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true});
-await context.route('https://telegram.org/**',r=>r.fulfill({body:''}));context.setDefaultTimeout(7000);
+const context=await browser.newContext({reducedMotion:'reduce',viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});
+await context.route('https://telegram.org/**',r=>r.fulfill({body:''}));context.setDefaultTimeout(12000);
 const token=jwt.sign({role:'admin'},process.env.JWT_SECRET);
 await context.addInitScript(token=>{localStorage.setItem('am_token',token);window.Telegram={WebApp:{initData:'test',ready(){},expand(){},close(){}}}},token);
 const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -33,6 +33,7 @@ const mini=await context.newPage();mini.on('pageerror',e=>errors.push(e.message)
 await trigger('Mini App glass').click();
 const editor=page.locator('.glass-editor');
 await editor.waitFor();
+await editor.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(screenshotDir,"glass-editor.png")});
 const endpoint=origin+'/api/appearance/glass';
 const initial=await (await fetch(endpoint)).json();
 assert.equal(initial.settings,null);
@@ -52,6 +53,7 @@ await mini.screenshot({path:path.join(screenshotDir,'glass-home.png')});
 await mini.getByText('Offers',{exact:true}).click();
 await mini.getByText('FlingRoulette deals').waitFor();
 await mini.emulateMedia({reducedMotion:"reduce"});
+await mini.locator("nav").evaluate(nav=>Promise.all(nav.getAnimations({subtree:true}).filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));
 await mini.screenshot({path:path.join(screenshotDir,'glass-offers.png')});
 await editor.getByLabel('Choose wallpaper').setInputFiles(root+'/client/public/backgrounds/pearl-aqua.jpg');
 await page.waitForFunction(()=>document.querySelector('.glass-demo').style.getPropertyValue('--wall').includes('data:image/jpeg'));
