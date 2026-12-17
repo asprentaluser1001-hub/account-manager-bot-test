@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 960" preserveAspectRatio="xMidYMid slice">
+ <defs>
+  <linearGradient id="sky" x2=".4" y2="1"><stop stop-color="#fafbff"/><stop offset=".65" stop-color="#ccdafa"/><stop offset="1" stop-color="#9fbefa"/></linearGradient>
+  <linearGradient id="silk" x1="0" y1="0" x2=".23" y2="1">
+   <stop stop-color="#4a73ec"/><stop offset=".41" stop-color="#c3ceff"/><stop offset=".55" stop-color="#ffffff"/><stop offset=".62" stop-color="#95bcff"/><stop offset=".7" stop-color="#d6d0ff"/><stop offset=".77" stop-color="#477ef3"/><stop offset=".85" stop-color="#edfaff"/><stop offset="1" stop-color="#1740c8"/>
+  </linearGradient>
+  <path id="ribbon" d="M-160 870 C70 362 350 1050 570 165 Q530 764 314 763 C125 762 40 610 -160 870Z" fill="url(#silk)" stroke="white" stroke-width="2"/>
+ </defs>
+ <rect width="480" height="960" fill="url(#sky)"/>
+ <use href="#ribbon" opacity=".43" transform="translate(-48 -95)"/>
+ <use href="#ribbon" transform="translate(-28 0)"/>
+ <use href="#ribbon" opacity=".88" transform="translate(0 125)"/>
+ <use href="#ribbon" opacity=".77" transform="translate(-60 230)"/>
+</svg>

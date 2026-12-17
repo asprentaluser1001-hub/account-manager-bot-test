@@ -1,0 +1,50 @@
+.glass-editor,.glass-controls{display:grid;gap:14px;min-width:0;align-items:start}
+.glass-editor .v7-setting-actions{grid-column:1/-1}
+.glass-controls label{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;font-weight:600;font-size:14px}
+.glass-controls input[type=range]{width:100%;height:30px;accent-color:#165ff0}
+.glass-controls input[type=color]{width:56px;height:36px}
+.glass-controls select{padding:9px;border-radius:12px;background:white;color:#172339}
+.glass-demo{position:relative;isolation:isolate;overflow:hidden;border-radius:28px;text-align:center;padding:34px 18px;border:1px solid white}
+.glass-demo .mini-feature{margin:0;position:relative;z-index:2}
+.glass-demo .mini-primary{margin-top:8px}
+@media(min-width:780px){.glass-editor{grid-template-columns:1fr 1fr}}
+[data-glass]{--paper:#f7faff;--ink:#101728;--muted:#35405a;--wash:49%;--edge:#ffffffba;--button:color-mix(in srgb,var(--tone) 80%,#00248b);--on-button:white}
+[data-glass=dark]{--paper:#0c1324;--ink:#fff;--muted:#e0e9ff;--wash:69%;--edge:#ffffff50}
+@media(prefers-color-scheme:dark){[data-glass=auto]{--paper:#0c1324;--ink:#fff;--muted:#e0e9ff;--wash:69%;--edge:#ffffff50}}
+html body :is(.mini-shell,.glass-demo)[data-glass]{background:var(--paper);color:var(--ink);--pearl-ink:var(--ink);--pearl-muted:var(--muted);--pearl-edge:var(--edge)}
+html body :is(.mini-shell,.glass-demo)[data-glass]::before,
+html body :is(.mini-shell,.glass-demo)[data-glass]::after{content:"";pointer-events:none;inset:0;position:fixed;z-index:0;background:var(--wall) var(--x) var(--y)/cover no-repeat;transform-origin:var(--x) var(--y);transform:scale(var(--zoom));filter:blur(var(--blur)) brightness(var(--light))}
+html body :is(.mini-shell,.glass-demo)[data-glass]::after{background:color-mix(in srgb,var(--paper) var(--wash),transparent);transform:none;filter:none}
+html body .glass-demo[data-glass]::before,html body .glass-demo[data-glass]::after{position:absolute}
+html body :is(.mini-shell,.glass-demo)[data-glass] :is(.mini-feature,.mini-plan,.mini-availability,.mini-history-row,.mini-nav.pearl-slider,.mini-credentials,.mini-close,.mini-top-dot){
+ background:color-mix(in srgb,var(--paper) var(--surface),transparent);
+ border:1px solid var(--edge);border-radius:26px;color:var(--ink);
+ box-shadow:inset 0 1px 3px #fff7,inset 0 -2px 4px #fff3,0 12px 34px #142b661c;
+ backdrop-filter:blur(22px) saturate(140%);-webkit-backdrop-filter:blur(22px) saturate(140%)}
+html body :is(.mini-shell,.glass-demo)[data-glass] :is(.mini-top strong,.mini-top small,.mini-intro h1,.mini-intro p,.mini-page>h1,.mini-page>p,.mini-feature h2,.mini-feature h3,.mini-feature p,.mini-feature strong,.mini-plan span,.mini-history-row *,.mini-nav.pearl-slider>button,.mini-feature summary,.mini-top .mini-close){color:var(--ink);text-shadow:none}
+html body :is(.mini-shell,.glass-demo)[data-glass] :is(.mini-intro p,.mini-page>p,.mini-feature p,.mini-top small){color:var(--muted)}
+html body :is(.mini-shell,.glass-demo)[data-glass] :is(.mini-top,.mini-intro,.mini-page>h1,.mini-page>p){background:color-mix(in srgb,var(--paper) 45%,transparent);border-radius:22px;padding:12px 16px}
+html body :is(.mini-shell,.glass-demo)[data-glass] :is(.mini-page>h1,.mini-intro h1){letter-spacing:-.045em;font-size:clamp(28px,7vw,36px)}
+html body :is(.mini-shell,.glass-demo)[data-glass] :is(.mini-primary,.mini-extend,.mini-logo){
+ background:linear-gradient(165deg,color-mix(in srgb,var(--button),white 4%),var(--button));
+ color:var(--on-button);border-radius:999px;border:1px solid #ffffff97;box-shadow:inset 0 2px 4px #fff7,0 6px 18px #1840ab27;text-shadow:none}
+html body :is(.mini-shell,.glass-demo)[data-glass] .mini-nav.pearl-slider{border-radius:40px;width:min(475px,calc(100% - 24px));padding:7px;bottom:calc(12px + env(safe-area-inset-bottom))}
+html body :is(.mini-shell,.glass-demo)[data-glass] .mini-nav.pearl-slider::before{background:color-mix(in srgb,var(--tone) 22%,var(--paper));border:1px solid var(--edge);border-radius:36px}
+html body :is(.mini-shell,.glass-demo)[data-glass] .mini-nav.pearl-slider>button{min-width:0;padding:0;min-height:54px}
+html body :is(.mini-shell,.glass-demo)[data-glass] .mini-nav.pearl-slider>button.selected{color:var(--ink);font-weight:800}
+.glass-ring{display:grid;place-items:center;position:relative;aspect-ratio:1;width:146px;margin:18px auto;flex:none;font-size:28px;font-weight:700;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.glass-ring::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--tone) var(--left),#8ca1c350 0);mask:radial-gradient(closest-side,transparent 90%,black 92%);-webkit-mask:radial-gradient(closest-side,transparent 90%,black 92%)}
+[data-glass] .mini-active{display:grid;place-items:center;text-align:center}
+[data-glass] .mini-active .mini-progress{display:none}
+[data-glass] .mini-active .glass-ring{grid-area:1/1;width:min(190px,100%);margin:0}
+[data-glass] .mini-active>div:last-child{grid-area:1/1;padding:0}
+[data-glass] .mini-active strong{font-size:24px}
+[data-glass] .mini-active p{font-size:11px;max-width:132px;margin:auto}
+@media(prefers-reduced-transparency:reduce){html body :is(.mini-shell,.glass-demo)[data-glass]{--surface:100%;--wash:95%}}
+html body .mini-shell[data-glass] :is(.mini-availability small,.mini-availability strong,.mini-plan strong,.mini-section-head h2,.mini-feature label,.mini-slot){color:var(--ink)}
+html body .mini-shell[data-glass] .mini-feature select{background:var(--paper);color:var(--ink)}
+html body .mini-shell[data-glass] .mini-history-state{color:#182331;background:#edf4ff}
+html body .mini-shell[data-glass] .mini-support svg{color:var(--ink)}
+html body .mini-shell[data-glass] .mini-section-head button{background:var(--paper);color:var(--ink)!important;border-radius:14px;padding:6px 12px}
+html body .mini-shell[data-glass] .mini-active .mini-progress{display:block;position:absolute;clip-path:inset(50%);width:1px;height:1px}
+html body .mini-shell[data-glass] .mini-nav.pearl-slider>button.selected svg{stroke:color-mix(in srgb,var(--tone) 55%,var(--ink))}

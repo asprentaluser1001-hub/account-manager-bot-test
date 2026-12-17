@@ -1,3 +1,4 @@
+import GlassEditor from './Glass';
 import {Accordion,AccordionGroup} from './Accordion';
 import AppearanceSettings from './AppearanceSettings';
 import {useAppearance} from './appearance';
@@ -611,6 +612,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
             <Accordion title="Notifications" description="Booking alerts on this device">
               <section className="admin-panel" aria-label="Notification settings"><p className="text-sm text-slate-600 mb-4">Get booking alerts on this device.</p><button onClick={enablePush} disabled={pushState==='checking'||pushState==='unsupported'} className="admin-secondary" type="button">{pushState==='on'?'● Alerts on':pushState==='checking'?'Checking alerts…':pushState==='unsupported'?'Notifications unavailable':'🔔 Enable alerts'}</button></section>
             </Accordion>
+            <Accordion title="Mini App glass" description="Preview a customer background and glass controls"><GlassEditor token={token} /></Accordion>
             <Accordion title="Wallpaper" description="Upload a wallpaper or restore Pearl"><AppearanceSettings token={token} mode="wallpaper" /></Accordion>
             <Accordion title="Accent theme" description="Choose colors for buttons and icons"><AppearanceSettings token={token} mode="accent" /></Accordion>
             <Accordion title="Payments" description="Checkout and payment options"><PaymentSettingsPanel token={token} /></Accordion>
