@@ -19,7 +19,7 @@ import { usePreviewMode } from './usePreviewMode';
 import MiniApp from './MiniApp';
 
 interface ResetJob {
-  id:string;status:string;stage:string;attempts:number;nextAttemptAt:string|null;
+  id:string;updatedAt?:string;status:string;stage:string;attempts:number;nextAttemptAt:string|null;
   newPassword?:string;error?:string|null;errorCode?:string|null;
 }
 interface Account {
@@ -372,23 +372,28 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
     [token]
   );
 
+  const requestId=useRef(0),appliedId=useRef(0);
   const load = useCallback(async () => {
+    const seq=++requestId.current;
+    const signal=AbortSignal.timeout(15000);
     if (!hasLoadedAccounts.current) setLoading(true);
     setError('');
     try {
       const [accRes, histRes] = await Promise.all([
-        fetch('/api/accounts', { headers: authHeaders() }),
-        fetch('/api/history', { headers: authHeaders() }),
+        fetch('/api/accounts', { signal, headers: authHeaders() }),
+        fetch('/api/history', { signal, headers: authHeaders() }),
       ]);
       if (accRes.status === 401 || histRes.status === 401) { onLogout(); return; }
       const accData = await accRes.json();
       const histData = await histRes.json();
       if (!accRes.ok) throw new Error(accData.error || 'Failed to load');
+      if(seq<appliedId.current)return;
+      appliedId.current=seq;
       setAccounts(accData.accounts);
       setHistory(histData.history || []);
       setError('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load');
+      if(seq>=appliedId.current)setError(err instanceof Error ? err.message : 'Failed to load');
     } finally {
       hasLoadedAccounts.current = true;
       setLoading(false);
@@ -467,6 +472,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
       if(!response.ok)throw new Error(data.error||'Could not queue reset');
       let job:ResetJob=data.job;
       accepted=true;
+      appliedId.current=++requestId.current;
       setAccounts(current=>current.map(account=>account.id===id?{...account,resetJob:job}:account));
       while(['queued','running','retrying'].includes(job.status)) {
         if(!mounted.current)return;
@@ -474,7 +480,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
         setResetResult(current=>({...current,[id]:{ok:false,pending:true,msg:job.stage+wait}}));
         await new Promise(resolve=>setTimeout(resolve,2000));
         if(!mounted.current)return;
-        const status=await fetch(`/api/accounts/${id}/reset-jobs/${job.id}`,{headers:authHeaders(),cache:'no-store'});
+        const status=await fetch(`/api/accounts/${id}/reset-jobs/${job.id}`,{headers:authHeaders(),cache:'no-store',signal:AbortSignal.timeout(15000)});
         const update=await status.json();
         if(!status.ok)throw new Error(update.error||'Could not check reset progress');
         job=update.job;
@@ -486,8 +492,8 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
       await load();
     } catch(error) {
       if(!mounted.current)return;
-      setResetResult(current=>({...current,[id]:{ok:false,pending:accepted,msg:accepted
-        ?'Reset continues on the server. Refresh to check its progress.'
+      setResetResult(current=>({...current,[id]:{ok:false,pending:false,msg:accepted
+        ?'Status check interrupted. Check reset history before taking action.'
         :error instanceof Error?error.message:'Could not queue reset'}}));
       await load();
     } finally {if(mounted.current)setResettingId(current=>current===id?null:current);}
@@ -794,7 +800,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
                         </p>
                       )}
 
-                      {acc.resetJob&&!resetResult[acc.id]&&<p className="text-xs mt-2 rounded-lg px-2.5 py-1.5 text-blue-700 bg-blue-50 border border-blue-200">◷ {acc.resetJob.stage}{acc.resetJob.nextAttemptAt?` · Next try ${new Date(acc.resetJob.nextAttemptAt).toLocaleTimeString()}`:''}</p>}
+                      {acc.resetJob&&(!resetResult[acc.id]||(!resetResult[acc.id].pending&&!resetResult[acc.id].ok))&&<p className="text-xs mt-2 rounded-lg px-2.5 py-1.5 text-blue-700 bg-blue-50 border border-blue-200">◷ {acc.resetJob.stage}{acc.resetJob.updatedAt?' · Updated '+new Date(acc.resetJob.updatedAt).toLocaleTimeString():''}{acc.resetJob.nextAttemptAt?` · Next try ${new Date(acc.resetJob.nextAttemptAt).toLocaleTimeString()}`:''}</p>}
 
                       {/* Auto-reset time picker */}
                       {autoOpenId === acc.id && (

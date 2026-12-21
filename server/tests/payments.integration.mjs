@@ -134,6 +134,11 @@ test('Cashfree live-mode HTTP integration and IMB rollback, with mocked provider
   const extendData=await extendResponse.json(),extLink=new URL(extendData.checkoutUrl,base),extension={orderId:extLink.searchParams.get('order'),accessToken:extLink.searchParams.get('token')};
   const originalEnd=orders.getOrder(mini.orderId).expires_at;
   await select('imb');const resumed=await miniCall('extend',{orderId:mini.orderId});assert.equal(resumed.status,201);assert.equal(orders.getOrder(extension.orderId).payment_provider,'cashfree');
+  const changeDeadline=db.prepare('UPDATE booking_slots SET hold_until=? WHERE order_id=?');
+  changeDeadline.run(new Date(Date.now()-19000).toISOString(),extension.orderId);
+  assert.equal((await call(`/api/checkout/orders/${extension.orderId}/session`,{accessToken:extension.accessToken,phone:'9876543210'})).status,409);
+  assert.equal(orders.getOrder(extension.orderId).cashfree_session_id,null);
+  changeDeadline.run(originalEnd,extension.orderId);
   assert.equal((await call(`/api/checkout/orders/${extension.orderId}/session`,{accessToken:extension.accessToken,phone:'9876543210'})).status,200);
   paymentAmount=50;assert.equal((await webhook(extension,{order_amount:50})).status,200);paymentAmount=100;
   const extended=orders.getOrder(mini.orderId);assert.equal(Date.parse(extended.expires_at)-Date.parse(originalEnd),3600000);

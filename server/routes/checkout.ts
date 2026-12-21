@@ -186,6 +186,10 @@ checkoutRouter.post('/orders/:id/session',json({limit:'8kb'}),async(req,res)=>{
   const order=getOrder(req.params.id);
   if(!order||!order.access_token||order.access_token!==req.body?.accessToken)return res.status(404).json({error:'Order not found'});
   if(order.payment_provider!=='cashfree'||order.status!=='awaiting_payment_claim')return res.status(400).json({error:'This order cannot start payment'});
+  const slot=db.prepare('SELECT status,hold_until FROM booking_slots WHERE order_id=?').get(order.id) as {status:string;hold_until:string|null}|undefined;
+  if(slot&&(slot.status!=='hold'||!slot.hold_until||!(Date.parse(slot.hold_until)>Date.now()))){
+   return res.status(409).json({error:'Payment window closed. If already paid, contact support with your order ID.'});
+  }
   if(order.cashfree_session_id)return res.json(publicWebOrder(order.id,order.access_token));
   const phone=String(req.body.phone||'').replace(/[ +()-]/g,'').replace(/^91(?=\d{10}$)/,'');
   if(!/^[6-9]\d{9}$/.test(phone))return res.status(400).json({error:'Enter a valid 10-digit Indian mobile number'});

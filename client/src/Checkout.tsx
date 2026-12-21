@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useState,useRef} from 'react';
 import {isTelegramCheckout,openPaymentInBrowser} from './checkoutBrowser';
 
 type Plan={hours:number;amount:number};
@@ -35,7 +35,50 @@ export default function Checkout(){
  useEffect(()=>{const tick=()=>setNow(Date.now());const timer=setInterval(tick,1000);document.addEventListener('visibilitychange',tick);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',tick)}},[]);
  useEffect(()=>{fetch('/api/checkout/config').then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error);setConfig(d);if(d.plans?.length&&!d.plans.some((p:Plan)=>p.hours===selected))setSelected(d.plans[0].hours)}).catch(()=>setError('Checkout is temporarily unavailable. Please try again.'))},[]);
  useEffect(()=>{const linked=linkedOrder();if(!linked&&new URLSearchParams(window.location.search).get('new')==='1'){sessionStorage.removeItem(ORDER_KEY);window.history.replaceState({},'',window.location.pathname)}if(linked){sessionStorage.setItem(orderKey,JSON.stringify(linked));window.history.replaceState({},'',couponOnly?'/checkout?coupon=1':window.location.pathname)}},[]);
- useEffect(()=>{if(!saved)return;let active=true;const load=async()=>{try{const r=await fetch(`/api/checkout/orders/${saved.orderId}?token=${encodeURIComponent(saved.accessToken)}`);const d=await r.json();if(!r.ok)throw new Error(d.error);if(active)setOrder(d)}catch(e){if(active)setError(e instanceof Error?e.message:'Could not check order')}};load();fetch(`/api/checkout/orders/${saved.orderId}?token=${encodeURIComponent(saved.accessToken)}`).then(r=>r.json()).then(d=>{if(d.payment_provider==='cashfree'&&['awaiting_payment_claim','payment_claimed'].includes(d.status))return fetch(`/api/checkout/orders/${saved.orderId}/verify`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accessToken:saved.accessToken})}).then(r=>{if(r.ok)return load()})}).catch(()=>{});const timer=setInterval(load,8000);return()=>{active=false;clearInterval(timer)}},[saved]);
+ const revision=useRef(0);
+ const [pollError,setPollError]=useState('');
+ useEffect(()=>{
+  if(!saved)return;
+  const {orderId,accessToken}=saved;
+  let active=true,first=true,timer:number;
+  let controller:AbortController|undefined;
+  async function poll(){
+   const version=revision.current;
+   const current=()=>active&&version===revision.current;
+   const request=new AbortController();
+   controller=request;
+   const signal=request.signal;
+   const timeout=window.setTimeout(()=>request.abort(),20000);
+   try{
+    const url='/api/checkout/orders/'+orderId;
+    const response=await fetch(url+'?token='+encodeURIComponent(accessToken),{signal,cache:'no-store'});
+    const data:OrderStatus=await response.json();
+    if(!response.ok)throw new Error();
+    if(!current())return;
+    setPollError('');
+    setOrder(data);
+    const verify=first&&data.payment_provider==='cashfree'&&data.payment_session_id&&
+     ['awaiting_payment_claim','payment_claimed'].includes(data.status);
+    first=false;
+    if(verify){
+     const check=await fetch(url+'/verify',{signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accessToken})});
+     if(!check.ok)throw new Error();
+     const updated=await check.json();
+     if(current())setOrder(updated);
+    }
+   }catch{
+    if(current())setPollError('Could not refresh this order. If you paid, do not pay again. Contact support with your order ID.');
+   }finally{
+    window.clearTimeout(timeout);
+    if(active)timer=window.setTimeout(poll,8000);
+   }
+  }
+  void poll();
+  return()=>{active=false;controller?.abort();window.clearTimeout(timer)};
+ },[saved]);
+ function windowClosed(value:OrderStatus|null,time=Date.now()){
+  return !!value?.payment_deadline&&Date.parse(value.payment_deadline)<=time;
+ }
  const plan=useMemo(()=>config?.plans.find(p=>p.hours===selected),[config,selected]);
  async function createOrder(e: React.FormEvent) {
   e.preventDefault();
@@ -72,28 +115,28 @@ export default function Checkout(){
  async function checkPayment(){
   if(!saved)return;
   setBusy(true);setError('');
-  try{const r=await fetch(`/api/checkout/orders/${saved.orderId}/verify`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accessToken:saved.accessToken})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not check payment');setOrder(d)}
+  try{const r=await fetch(`/api/checkout/orders/${saved.orderId}/verify`,{signal:AbortSignal.timeout(20000),method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accessToken:saved.accessToken})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not check payment');revision.current++;setPollError('');setOrder(d)}
   catch(e){setError(e instanceof Error?e.message:'Could not check payment')}finally{setBusy(false)}
  }
  async function startSavedCashfree(e:React.FormEvent){
-  e.preventDefault();if(!saved)return;setBusy(true);setError('');
-  try{const r=await fetch(`/api/checkout/orders/${saved.orderId}/session`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accessToken:saved.accessToken,phone})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not start payment');setOrder(d);await openCashfree(d.payment_session_id,d.cashfree_environment)}catch(e){setError(e instanceof Error?e.message:'Could not open payment')}finally{setBusy(false)}
+  e.preventDefault();if(!saved||windowClosed(order))return;setBusy(true);setError('');
+  try{const r=await fetch(`/api/checkout/orders/${saved.orderId}/session`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accessToken:saved.accessToken,phone})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not start payment');revision.current++;setOrder(d);if(!windowClosed(d))await openCashfree(d.payment_session_id,d.cashfree_environment)}catch(e){setError(e instanceof Error?e.message:'Could not open payment')}finally{setBusy(false)}
  }
  async function resumeCashfree(){
-  if(!order?.payment_session_id||!order.cashfree_environment)return;
+  if(windowClosed(order)||!order?.payment_session_id||!order.cashfree_environment)return;
   setBusy(true);setError('');try{await openCashfree(order.payment_session_id,order.cashfree_environment)}catch(e){setError(e instanceof Error?e.message:'Could not open payment')}finally{setBusy(false)}
  }
  function openImbPayment(){
-  if(!order?.payment_url)return;
+  if(windowClosed(order)||!order?.payment_url)return;
   setError('');
   try{openPaymentInBrowser(order.payment_url)}catch(e){setShowPaymentLink(true);setError(e instanceof Error?e.message:'Copy the payment link and open it in your browser.')}
  }
  async function copyPaymentLink(){
-  if(!order?.payment_url)return;
+  if(windowClosed(order)||!order?.payment_url)return;
   try{await navigator.clipboard.writeText(order.payment_url);setCopied('payment-link');setTimeout(()=>setCopied(''),1500)}
   catch{setShowPaymentLink(true);setError('Press and hold the payment link below to copy it, then paste it into Safari or Chrome.')}
  }
- function startOver(){sessionStorage.removeItem(orderKey);setSaved(null);setOrder(null);setError('');setShowPaymentLink(false)}
+ function startOver(){if(busy)return;revision.current++;setPollError('');sessionStorage.removeItem(orderKey);setSaved(null);setOrder(null);setError('');setShowPaymentLink(false)}
  async function copy(value:string,key:string){await navigator.clipboard.writeText(value);setCopied(key);setTimeout(()=>setCopied(''),1200)}
  if(!config)return <div className="checkout-shell"><div className="checkout-card text-center"><p className="checkout-muted">{error||'Opening secure checkout…'}</p></div></div>;
  const waiting=order?.status==='payment_claimed';
@@ -138,22 +181,31 @@ export default function Checkout(){
      {!redeeming&&!config.gatewayEnabled&&!config.mockPayment&&<p className="checkout-note">Payment is temporarily unavailable. Please contact support.</p>}
     </form>
    </>}
-   {showCouponLoading&&saved&&<div className="checkout-card status-card"><h2>Coupon redeemed</h2><p>{duration(saved.hours)} · ₹0</p><p>Loading your booking details…</p>{redeemCouponLink}<button className="checkout-link" onClick={startOver}>Start a new booking</button></div>}
-   {showPayment&&saved&&<div className="checkout-card payment-card">
+   {showCouponLoading&&saved&&<div className="checkout-card status-card"><h2>Coupon redeemed</h2><p>{duration(saved.hours)} · ₹0</p><p>Loading your booking details…</p>{redeemCouponLink}<button className="checkout-link" disabled={busy} onClick={startOver}>Start a new booking</button></div>}
+   {saved&&pollError&&<p role="alert" className="checkout-note">{pollError}</p>}
+   {showPayment&&saved&&windowClosed(order,now)&&<div className="checkout-card status-card">
+    <h2>Payment window closed</h2><p>Order {saved.orderId}</p>
+    <p>If you paid, do not pay again. Contact support with your order ID.</p>
+    {order?.payment_provider==='cashfree'&&order.payment_session_id&&<button className="checkout-link" disabled={busy} onClick={checkPayment}>Check payment status</button>}
+    {supportUrl&&<a className="checkout-primary block" href={supportUrl}>Contact support</a>}
+    <button className="checkout-link" disabled={busy} onClick={startOver}>I haven’t paid · Start over</button>
+   </div>}
+   {showPayment&&saved&&!windowClosed(order,now)&&<div className="checkout-card payment-card">
+    {order?.payment_deadline&&order.order_type!=='extension'&&<p className="checkout-note">Payment must be confirmed by {new Date(order.payment_deadline).toLocaleString()}.</p>}
     {order?.order_type==='extension'&&<p className="checkout-note">Extend by 1 hour · ₹50. Payment must be confirmed before {order.payment_deadline?new Date(order.payment_deadline).toLocaleString():'your original booking ends'}. Opening payment does not change your timer.</p>}<div className="order-id"><span>Order</span><strong>{saved.orderId}</strong></div>
     {order?.duration_minutes===saved.hours*60+30&&<p className="checkout-note">Includes 30 extra minutes after payment.</p>}
     <div className="amount-due"><span>{config.mockPayment?'Sample amount':'Pay exactly'}</span><strong>₹{saved.amount}</strong></div>
     {!order&&<p className="checkout-note">Loading payment details…</p>}
     {config.mockPayment?<p className="checkout-note">This is a test order. No QR or real payment is available. Ask the preview admin to mark this booking as claimed and assign a sample account.</p>:order?.payment_provider==='cashfree'&&!order.payment_session_id?<form onSubmit={startSavedCashfree}><label>Mobile number<input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="10-digit Indian mobile number" required maxLength={16}/></label><button className="checkout-primary" disabled={busy}>Continue to Cashfree payment</button></form>:order?.payment_provider==='cashfree'&&order.payment_session_id?<><p className="checkout-note"><strong>Payment method: Cashfree</strong></p><button className="checkout-primary" disabled={busy} onClick={resumeCashfree}>Open Cashfree payment</button><button className="checkout-link" disabled={busy} onClick={checkPayment}>Check payment status</button><p className="checkout-note">Already paid? Check payment status here. Your access appears after verification.</p></>:order?.payment_url?<><p className="checkout-note"><strong>Payment method: IMB</strong></p><button className="checkout-primary block w-full" onClick={openImbPayment}>Open payment in browser</button><button className="checkout-link" onClick={copyPaymentLink}>{copied==='payment-link'?'Link copied':'Copy payment link'}</button><p className="checkout-note">If Telegram blocks the QR download or a payment app, open this same payment in Safari or Chrome. Keep this order page open and return after paying.</p>{showPaymentLink&&<label className="checkout-note block">Your private payment link<input className="payment-link-fallback" readOnly value={order.payment_url} onFocus={event=>event.currentTarget.select()} /></label>}<p className="checkout-note">Once payment is done, come back to this page and wait 5–10 seconds while we confirm payment and assign your ID. If confirmation takes longer, keep this page open or contact support.</p></>:order&&<p className="checkout-note">This order has no IMB payment link. If you have already paid, contact support with this order ID. Otherwise, start a new booking to pay through IMB.</p>}
-    {redeemCouponLink}<button className="checkout-link" onClick={startOver}>Start a new booking</button>
+    {redeemCouponLink}<button className="checkout-link" disabled={busy} onClick={startOver}>Start a new booking</button>
    </div>}
    {waiting&&<div className="checkout-card status-card"><div className="status-icon waiting">⌛</div><h2>Booking pending</h2><p>Your order <strong>{saved?.orderId}</strong> is awaiting account assignment or review. This page checks automatically.</p><div className="status-pulse"><span></span>Preparing your access</div></div>}
    {approved&&order?.credentials&&<div className="checkout-card status-card approved"><div className="status-icon">✓</div><h2>Access approved</h2>{order.duration_minutes===order.hours*60+30&&<p>30 extra minutes included</p>}{saved?.amount===0&&<p>Coupon redeemed · {duration(saved.hours)} · ₹0</p>}<p>Your time ends on <strong>{order.expires_at?new Date(order.expires_at).toLocaleString():'the scheduled time'}</strong>.</p>{total>0&&<div className="booking-time"><div className="booking-time-label"><span>Time remaining</span><strong>{remainingText}</strong></div><div className="booking-time-track" role="progressbar" aria-label="Booking time remaining" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(remaining/total*100)}><span style={{width:`${Math.min(100,remaining/total*100)}%`}} /></div></div>}<div className="credential"><span>Login</span><strong>{order.credentials.email}</strong><button onClick={()=>copy(order.credentials!.email,'email')}>{copied==='email'?'Copied':'Copy'}</button></div><div className="credential"><span>Password</span><strong>{order.credentials.password}</strong><button onClick={()=>copy(order.credentials!.password,'password')}>{copied==='password'?'Copied':'Copy'}</button></div><p className="checkout-note">Keep this page private. Save your credentials before closing it.</p>{order.hours!==0.5&&<p className="checkout-note">Your ID is ready. You can extend by 1 hour from the booking page for this ID.</p>}<a className="checkout-link" href="/miniapp">Open booking page</a></div>}
    {order?.status==='reserved'&&<div className="checkout-card status-card"><h2>Advance booking confirmed</h2><p>Your slot starts {order.starts_at?new Date(order.starts_at).toLocaleString():''}. Your ID and password appear when the slot starts and the account reset is complete.</p></div>}
    {['payment_late','reservation_failed'].includes(order?.status||'')&&<div className="checkout-card status-card"><h2>Contact support</h2><p>{order?.error}</p><p>Payment has been recorded; do not pay again. Share order {order?.id} with the admin.</p></div>}
    {resetFailed&&<div className="checkout-card status-card"><div className="status-icon rejected">!</div><h2>Account reset needs attention</h2><p>This booking’s ID is blocked from new bookings because its password reset failed. Please contact the admin with order <strong>{saved?.orderId}</strong>. You can book again after the admin approves you.</p>{supportUrl&&<a className="checkout-primary block" href={supportUrl}>Contact admin</a>}</div>}
-   {expired&&<div className="checkout-card status-card"><h2>Booking ended</h2><p>Your booking <strong>{saved?.orderId}</strong> has ended.</p>{redeemCouponLink}<button className="checkout-link" onClick={startOver}>New booking</button></div>}
-   {rejected&&<div className="checkout-card status-card"><div className="status-icon rejected">×</div><h2>Payment could not be verified</h2><p>Please contact support with order <strong>{saved?.orderId}</strong>.</p>{config.support&&<a className="checkout-primary block" href={config.support.startsWith('http')?config.support:`https://t.me/${config.support.replace(/^@/,'')}`}>Contact support</a>}{redeemCouponLink}<button className="checkout-link" onClick={startOver}>Start a new order</button></div>}
+   {expired&&<div className="checkout-card status-card"><h2>Booking ended</h2><p>Your booking <strong>{saved?.orderId}</strong> has ended.</p>{redeemCouponLink}<button className="checkout-link" disabled={busy} onClick={startOver}>New booking</button></div>}
+   {rejected&&<div className="checkout-card status-card"><div className="status-icon rejected">×</div><h2>Payment could not be verified</h2><p>Please contact support with order <strong>{saved?.orderId}</strong>.</p>{config.support&&<a className="checkout-primary block" href={config.support.startsWith('http')?config.support:`https://t.me/${config.support.replace(/^@/,'')}`}>Contact support</a>}{redeemCouponLink}<button className="checkout-link" disabled={busy} onClick={startOver}>Start a new order</button></div>}
   </main>
   <footer className="checkout-footer">© {new Date().getFullYear()} {config.brand} · {config.mockPayment?'Test preview · no real payments':`Payments through ${orderProviderLabel}`}</footer>
  </div>

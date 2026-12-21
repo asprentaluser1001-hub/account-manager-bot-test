@@ -1,3 +1,4 @@
+import {paymentReview} from './paymentReview';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {usePreviewMode} from './usePreviewMode';
 
@@ -105,6 +106,8 @@ const statusLabel = (value: string) =>
   ({
     awaiting_payment_claim: "Awaiting payment",
     payment_claimed: "Needs approval",
+    payment_late: "Payment needs review",
+    reservation_failed: "Reservation failed",
     approved: "Approved",
     delivered: "Delivered",
     rejected: "Rejected",
@@ -782,6 +785,7 @@ export default function OrdersPanel({
                         )}
                     </div>
                     <StatusPill status={order.status} />
+                    {order.status==='payment_late'&&<p className="text-xs">{paymentReview(order.error)}</p>}
                   </div>
                 </div>
               ))}

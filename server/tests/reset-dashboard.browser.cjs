@@ -4,7 +4,7 @@ const express=require('express'),{chromium}=require('playwright');
 (async()=>{
  const app=express();app.use(express.json());
  const created=new Date().toISOString();
- const accounts=['A','B'].map(id=>({id,name:'Fixture '+id,email:id+'@example.invalid',password:'old-'+id,sold:id==='B',soldUntil:null,
+ const accounts=['A','B','C'].map(id=>({id,name:'Fixture '+id,email:id+'@example.invalid',password:'old-'+id,sold:id==='B',soldUntil:null,
   last_reset_at:null,created_at:created,autoResetAt:null,autoResetStatus:null,resetJob:null}));
  const counts={reset:0,release:0},jobs=new Map(),polls=new Map();
  const finish=id=>{const account=accounts.find(a=>a.id===id),job=jobs.get(id);job.status='succeeded';job.stage='Password verified';job.newPassword='verified-'+id;account.password=job.newPassword;account.sold=false;account.resetJob=null;};
@@ -21,6 +21,7 @@ const express=require('express'),{chromium}=require('playwright');
  app.get('/api/accounts/:id/reset-jobs/:jobId',(req,res)=>{
   const {id}=req.params,job=jobs.get(id);assert.equal(job.id,req.params.jobId);
   polls.set(id,(polls.get(id)||0)+1);
+  if(id==='C'){finish(id);return res.status(503).json({error:'Lost response'})}
   if(id==='A'&&polls.get(id)>=2)finish(id);
   else{job.status='running';job.stage='Verifying password';job.attempts=1;}
   res.json({job});
@@ -48,6 +49,11 @@ const express=require('express'),{chromium}=require('playwright');
   finish('B');
   await card('B').getByRole('button',{name:'Reset password',exact:true}).waitFor({timeout:7000});
   assert.equal(counts.release,1);assert.equal(counts.reset,1);assert.deepEqual(errors,[]);
+  await card('C').getByRole('button',{name:'Reset password',exact:true}).click();
+  await card('C').getByText(/Status check interrupted/).waitFor({timeout:7000});
+  await card('C').getByRole('button',{name:'Reset password',exact:true}).waitFor();
+  assert.equal(await card('C').getByText(/Queued|continues on the server/).count(),0);
+  assert.equal(counts.reset,2);
   console.log('Mobile dashboard: background reset progress, verified success, reserved-account Release action and refresh recovery passed.');
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});
