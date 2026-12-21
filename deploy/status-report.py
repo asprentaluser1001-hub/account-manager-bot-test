@@ -56,4 +56,20 @@ WHERE o.status IN ('payment_late','reservation_failed','payment_claimed')
 AND datetime(coalesce(o.approved_at,o.claimed_at,o.created_at))>=datetime('now','-7 days')
 ORDER BY 1 DESC LIMIT 12
 """)
+report('Manual: last update IST | state | attempts | category | retry IST | auto state', """
+SELECT datetime(j.updated_at,'+330 minutes'), j.status, j.attempts,
+CASE WHEN j.error_code IN ('site_blocked','credentials_rejected','timeout','transient','busy','cancelled','account_missing')
+THEN j.error_code WHEN j.error_code IS NOT NULL THEN 'other' END,
+CASE WHEN j.status='retrying' THEN datetime(j.next_attempt_at,'+330 minutes') END,
+CASE WHEN a.status IN ('pending','running','done','failed') THEN a.status END
+FROM manual_reset_jobs j LEFT JOIN auto_reset_schedule a ON a.account_id=j.account_id
+WHERE j.status IN ('running','queued','retrying') OR
+(j.status IN ('blocked','failed','cancelled','succeeded') AND datetime(j.updated_at)>=datetime('now','-7 days'))
+ORDER BY j.status IN ('running','queued','retrying') DESC,j.updated_at DESC LIMIT 10
+""")
+report('Auto: scheduled IST | state (scheduled time is not start time)', """
+SELECT datetime(run_at,'+330 minutes'),status FROM auto_reset_schedule
+WHERE status IN ('running','failed') OR (status='pending' AND datetime(run_at)<=datetime('now'))
+ORDER BY status='running' DESC,run_at DESC LIMIT 10
+""")
 db.close()
