@@ -28,7 +28,9 @@ export default function Checkout(){
  const [couponOnly]=useState(()=>new URLSearchParams(window.location.search).get('coupon')==='1');
  const [coupon,setCoupon]=useState('');
  const bonusCoupon=/^FRB-/i.test(coupon.trim());
- const redeeming=!bonusCoupon&&(couponOnly||Boolean(coupon.trim()));
+ const hour80=/^FRD-/i.test(coupon.trim());
+ const paidCoupon=bonusCoupon||hour80;
+ const redeeming=!paidCoupon&&(couponOnly||Boolean(coupon.trim()));
  const orderKey=couponOnly?COUPON_ORDER_KEY:ORDER_KEY;
  const [saved,setSaved]=useState<SavedOrder|null>(()=>{const linked=linkedOrder();if(linked)return linked;if(new URLSearchParams(window.location.search).get('new')==='1')return null;try{return JSON.parse(sessionStorage.getItem(orderKey)||'null')}catch{return null}});
  const [order,setOrder]=useState<OrderStatus|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[copied,setCopied]=useState(''),[showPaymentLink,setShowPaymentLink]=useState(false),[now,setNow]=useState(Date.now());
@@ -42,7 +44,7 @@ export default function Checkout(){
   setBusy(true);
   setError('');
   try {
-   const body = redeeming ? {name, code: coupon, retryToken: couponRetryToken()} : {name, phone, hours: selected, ...(bonusCoupon ? {bonusCode: coupon, retryToken: couponRetryToken(), couponOnly} : {})};
+   const body = redeeming ? {name, code: coupon, retryToken: couponRetryToken()} : {name, phone, hours: hour80?1:selected, ...(paidCoupon ? {bonusCode: coupon, retryToken: couponRetryToken(), couponOnly} : {})};
    const endpoint = redeeming ? 'redeem' : 'orders';
    const response = await fetch(`/api/checkout/${endpoint}`, {
     method: 'POST',
@@ -56,7 +58,7 @@ export default function Checkout(){
    }
    const next = {orderId: data.orderId, accessToken: data.accessToken, amount: data.amount, hours: data.hours ?? selected};
    sessionStorage.setItem(orderKey, JSON.stringify(next));
-   if (redeeming || bonusCoupon) {
+   if (redeeming || paidCoupon) {
     sessionStorage.removeItem(COUPON_RETRY_KEY);
     setCoupon('');
    }
@@ -120,7 +122,7 @@ export default function Checkout(){
    {saved && !showCouponLoading && !showPayment && !expired && !rejected && redeemCouponLink}
    {!saved&&<>
     <div className={`availability ${config.available?'available':'unavailable'}`}><span></span>{config.available?'Access is available now':'Currently unavailable'}</div>
-    {(!couponOnly||bonusCoupon)&&<div className="plan-grid">{config.plans.filter(item=>!lockedHours||item.hours===lockedHours).map(item=><button key={item.hours} onClick={()=>{if(!lockedHours)setSelected(item.hours)}} className={`plan-card ${selected===item.hours?'selected':''}`}><span>{duration(item.hours)}</span><strong>₹{item.amount}</strong>{selected===item.hours&&<em>Selected</em>}</button>)}</div>}
+    {!hour80&&(!couponOnly||bonusCoupon)&&<div className="plan-grid">{config.plans.filter(item=>!lockedHours||item.hours===lockedHours).map(item=><button key={item.hours} onClick={()=>{if(!lockedHours)setSelected(item.hours)}} className={`plan-card ${selected===item.hours?'selected':''}`}><span>{duration(item.hours)}</span><strong>₹{item.amount}</strong>{selected===item.hours&&<em>Selected</em>}</button>)}</div>}
     <form onSubmit={createOrder} className="checkout-card checkout-form">
      <div><label>Your name</label><input value={name} onChange={e=>setName(e.target.value)} placeholder="Name" required minLength={2} maxLength={64}/></div>
      {!redeeming&&!config.mockPayment&&config.paymentProvider==='cashfree'&&<div><label>Mobile number</label><input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="10-digit Indian mobile number" required maxLength={16}/></div>}
@@ -131,7 +133,8 @@ export default function Checkout(){
      {redeeming ? <>
       <div className="order-total"><span>Coupon booking</span><strong>₹0</strong></div>
       <p className="checkout-note">Your code sets the booking duration. Your time starts as soon as you redeem it.</p>
-     </> : <div className="order-total"><span>{plan?duration(plan.hours):''}</span><strong>₹{plan?.amount}</strong></div>}
+     </> : <div className="order-total"><span>{hour80?'1 hour':plan?duration(plan.hours):''}</span><strong>₹{hour80?80:plan?.amount}</strong></div>}
+     {hour80&&<p className="checkout-note">This coupon sets your booking to 1 hour for ₹80. Remove the code to choose another plan.</p>}
      {bonusCoupon&&plan&&<p className="checkout-note">30 minutes free with this code. Total access after payment: {Math.floor(plan.hours+0.5)}h {(plan.hours*60+30)%60}m. Amount due: ₹{plan.amount}.</p>}
      {!redeeming&&<p className="checkout-note">Once payment is done, return to this page and wait 5–10 seconds for payment confirmation and your ID.</p>}
      <button className="checkout-primary" disabled={busy||(!redeeming&&(!config.available||(!config.gatewayEnabled&&!config.mockPayment)))}>{busy?(redeeming?'Redeeming…':'Creating order…'):redeeming?'Redeem coupon':config.mockPayment?'Create sample booking':`Continue to ${providerLabel} secure payment`}</button>

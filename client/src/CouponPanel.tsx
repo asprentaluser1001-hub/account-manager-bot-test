@@ -9,7 +9,7 @@ const duration = (hours: number) => hours === 0.5 ? '30 minutes' : hours === 168
 export default function CouponPanel({token}: {token: string}) {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
-  const [hours, setHours] = useState<number>();
+  const [hours, setHours] = useState<number|'hour80'>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [cancelling, setCancelling] = useState<string | null>(null);
@@ -39,7 +39,7 @@ export default function CouponPanel({token}: {token: string}) {
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
-        body: JSON.stringify(hours===0 ? {type:'bonus'} : {hours}),
+        body: JSON.stringify(hours==='hour80' ? {type:'hour80'} : hours===0 ? {type:'bonus'} : {hours}),
       });
       const coupon = await response.json();
       if (!response.ok) throw new Error(coupon.error || 'Could not generate a coupon');
@@ -87,8 +87,9 @@ export default function CouponPanel({token}: {token: string}) {
     <form onSubmit={generate} className="mt-4 flex flex-wrap items-end gap-3">
       <label className="text-sm text-slate-700">
         Coupon type
-        <select className="mt-1 block rounded-lg border border-slate-300 px-3 py-2" value={hours ?? ''} onChange={event => setHours(Number(event.target.value))}>
+        <select className="mt-1 block rounded-lg border border-slate-300 px-3 py-2" value={hours ?? ''} onChange={event => setHours(event.target.value==='hour80'?'hour80':Number(event.target.value))}>
           <option value={0}>30 minutes extra with a paid booking</option>
+          <option value="hour80">1 hour for ₹80</option>
           {plans.map(plan => <option key={plan.hours} value={plan.hours}>Free slot · {duration(plan.hours)} · ₹{plan.amount} value</option>)}
         </select>
       </label>
@@ -102,7 +103,7 @@ export default function CouponPanel({token}: {token: string}) {
         <div className="min-w-0">
           <code className="break-all text-sm text-slate-900">{coupon.code}</code>
           <p className="text-sm text-slate-600">
-            {coupon.bonus_minutes ? '+30 minutes with payment' : `${duration(coupon.hours)} · ₹${coupon.value} value`} · {coupon.redeemed_at ? `Redeemed · ${coupon.order_id}` : coupon.order_id ? `Linked to order · ${coupon.order_id}` : coupon.cancelled_at ? 'Cancelled' : 'Unused'}
+            {coupon.code.startsWith('FRD-') ? '1 hour for ₹80' : coupon.bonus_minutes ? '+30 minutes with payment' : `${duration(coupon.hours)} · ₹${coupon.value} value`} · {coupon.redeemed_at ? `Redeemed · ${coupon.order_id}` : coupon.order_id ? `Linked to order · ${coupon.order_id}` : coupon.cancelled_at ? 'Cancelled' : 'Unused'}
           </p>
         </div>
         {!coupon.order_id && !coupon.cancelled_at && <div className="flex flex-wrap gap-2"><button type="button" className="rounded-lg border border-slate-300 px-3 py-2 text-sm" onClick={() => void copy(coupon.code)}>

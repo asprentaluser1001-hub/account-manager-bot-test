@@ -44,13 +44,16 @@ export function listCoupons(): Coupon[] {
     FROM checkout_coupons ORDER BY created_at DESC LIMIT 200`).all() as Coupon[];
 }
 
-export function generateCoupon(hours: number, bonus=false): Coupon {
+export function generateCoupon(hours: number, type: 'free'|'bonus'|'hour80'='free'): Coupon {
+  const bonus = type === 'bonus';
+  const hour80 = type === 'hour80';
+  if (hour80 && hours !== 1) throw new Error('This coupon requires a one-hour booking.');
   if (!bonus && !Object.prototype.hasOwnProperty.call(PRICES, hours)) throw new Error('Choose a valid checkout plan.');
   const coupon: Coupon = {
     id: randomUUID(),
-    code: (bonus ? 'FRB-' : 'FR-') + randomBytes(12).toString('hex').toUpperCase(),
+    code: (hour80 ? 'FRD-' : bonus ? 'FRB-' : 'FR-') + randomBytes(12).toString('hex').toUpperCase(),
     hours: bonus ? 0.5 : hours,
-    value: bonus ? 0 : PRICES[hours],
+    value: hour80 ? PRICES[1] - 80 : bonus ? 0 : PRICES[hours],
     created_at: new Date().toISOString(),
     redeemed_at: null,
     order_id: null,
@@ -71,27 +74,29 @@ export function cancelCoupon(id: string) {
   return coupon;
 }
 
-export function createBonusCheckout(code: string, name: string, phone: string, hours: number, customerKey: string, retryToken: string) {
+export function createPaidCouponCheckout(code: string, name: string, phone: string, hours: number, customerKey: string, retryToken: string) {
   code = code.trim().toUpperCase();
-  if (!/^FRB-[A-F0-9]{24}$/.test(code)) throw new Error('Enter a valid 30-minute bonus coupon.');
+  if (!/^FR[BD]-[A-F0-9]{24}$/.test(code)) throw new Error('Enter a valid paid booking coupon.');
+  const hour80 = code.startsWith('FRD-');
+  if (hour80 && hours !== 1) throw new Error('This coupon requires a one-hour booking.');
   if (!/^[a-f0-9]{64}$/.test(retryToken)) throw new Error('Could not verify this checkout attempt.');
   return db.transaction(() => {
-    const coupon = db.prepare('SELECT * FROM checkout_coupons WHERE code = ? AND bonus_minutes = 30').get(code) as (Coupon & {retry_token: string | null}) | undefined;
-    if (!coupon || coupon.cancelled_at) throw new Error('This bonus coupon is unavailable.');
+    const coupon = db.prepare('SELECT * FROM checkout_coupons WHERE code = ? AND bonus_minutes = ?').get(code, hour80 ? 0 : 30) as (Coupon & {retry_token: string | null}) | undefined;
+    if (!coupon || coupon.cancelled_at || (hour80 && coupon.hours !== 1)) throw new Error('This coupon is unavailable.');
     if (coupon.order_id) {
       const previous = coupon.retry_token === retryToken ? getOrder(coupon.order_id) : undefined;
       if (previous?.access_token) return {order: previous, accessToken: previous.access_token, created: false};
       throw new Error('This coupon is already linked to a checkout. Resume payment on that order page.');
     }
-    const booking = createWebOrder(name, phone, hours, customerKey, 'web', coupon.id, coupon.bonus_minutes);
+    const booking = createWebOrder(name, phone, hours, customerKey, 'web', coupon.id, coupon.bonus_minutes, hour80);
     db.prepare('UPDATE checkout_coupons SET order_id = ?, retry_token = ? WHERE id = ?').run(booking.order.id, retryToken, coupon.id);
     return {...booking, created: true};
   })();
 }
 
-export function releaseFailedBonusCheckout(orderId: string) {
+export function releaseFailedPaidCoupon(orderId: string) {
   db.prepare(`UPDATE checkout_coupons SET order_id = NULL, retry_token = NULL
-    WHERE order_id = ? AND bonus_minutes > 0 AND redeemed_at IS NULL
+    WHERE order_id = ? AND (bonus_minutes > 0 OR code LIKE 'FRD-%') AND redeemed_at IS NULL
     AND EXISTS (SELECT 1 FROM test_orders WHERE id = ? AND status = 'payment_gateway_error')`).run(orderId, orderId);
 }
 

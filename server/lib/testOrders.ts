@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'crypto';
 import { db } from '../db';
 import {assertBookingWindow,releaseHold,availability} from './v5Bookings';
 
-export type TestOrder = { account_name?:string|null; account_email?:string|null; customer_key?:string|null; payment_provider?:string; cashfree_session_id?:string|null; cashfree_environment?:'sandbox'|'production'|null; id:string; chat_id:string; username:string; hours:number; amount:number; status:string; account_id:string|null; created_at:string; claimed_at:string|null; approved_at:string|null; expires_at:string|null; delivered_at:string|null; error:string|null; source:string; access_token:string|null; customer_contact:string|null; payment_reference:string|null; proof_data_url:string|null; has_proof?:number; coupon_booking?:number; duration_minutes?:number|null; history_hidden:number };
+export type TestOrder = { account_name?:string|null; account_email?:string|null; customer_key?:string|null; payment_provider?:string; cashfree_session_id?:string|null; cashfree_environment?:'sandbox'|'production'|null; id:string; chat_id:string; username:string; hours:number; amount:number; status:string; account_id:string|null; created_at:string; claimed_at:string|null; approved_at:string|null; expires_at:string|null; delivered_at:string|null; error:string|null; source:string; access_token:string|null; customer_contact:string|null; payment_reference:string|null; proof_data_url:string|null; has_proof?:number; coupon_booking?:number; coupon_id?:string|null; duration_minutes?:number|null; history_hidden:number };
 export const PRICES: Record<number,number> = {0.5:70,1:100,2:150,3:200,168:750,720:1800};
 
 db.exec(`CREATE TABLE IF NOT EXISTS test_orders (
@@ -127,13 +127,16 @@ export function createOrder(chatId:string,username:string,hours:number):TestOrde
  db.prepare("INSERT INTO test_orders (id,chat_id,username,hours,amount,status,created_at,source,access_token) VALUES (?,?,?,?,?,?,?,'telegram',?)").run(id,chatId,username,hours,PRICES[hours],'awaiting_payment_claim',now,accessToken);
  return getOrder(id)!;
 }
-export function createWebOrder(name:string,contact:string,hours:number,customerKey=randomBytes(24).toString('base64url'),chatId='web',couponId:string|null=null,bonusMinutes=0):{order:TestOrder;accessToken:string}{
+export function createWebOrder(name:string,contact:string,hours:number,customerKey=randomBytes(24).toString('base64url'),chatId='web',couponId:string|null=null,bonusMinutes=0,hour80=false):{order:TestOrder;accessToken:string}{
  name=name.trim();contact=contact.trim();
  if(!PRICES[hours]||name.length<2||name.length>64||contact.length>100||!customerKey)throw new Error('Enter a valid name');
  if(customerIsBlocked('web',customerKey)||(/^\d{1,20}$/.test(chatId)&&customerHasFailedReset(chatId)))throw new Error('Booking paused. Please contact the admin for approval before booking again.');
+ if(hour80 && (!couponId || hours!==1 || bonusMinutes!==0))throw new Error('Invalid one-hour offer');
+ const free=!!couponId&&!bonusMinutes&&!hour80;
+ const amount=free?0:hour80?80:PRICES[hours];
  if(!availability(hours,bonusMinutes).some(a=>!a.used&&!a.resetPending))throw new Error('Currently unavailable. Please try again later.');
  const id='WEB-'+randomUUID().slice(0,8).toUpperCase(),accessToken=randomBytes(24).toString('base64url'),now=new Date().toISOString();
- db.prepare("INSERT INTO test_orders (id,chat_id,username,hours,amount,status,created_at,source,access_token,customer_contact,customer_key,coupon_id,claimed_at,duration_minutes) VALUES (?,?,?,?,?,?,?,'web',?,?,?,?,?,?)").run(id,chatId,name,hours,couponId&&!bonusMinutes?0:PRICES[hours],couponId&&!bonusMinutes?'payment_claimed':'awaiting_payment_claim',now,accessToken,contact,customerKey,couponId,couponId&&!bonusMinutes?now:null,bonusMinutes?hours*60+bonusMinutes:null);
+ db.prepare("INSERT INTO test_orders (id,chat_id,username,hours,amount,status,created_at,source,access_token,customer_contact,customer_key,coupon_id,claimed_at,duration_minutes) VALUES (?,?,?,?,?,?,?,'web',?,?,?,?,?,?)").run(id,chatId,name,hours,amount,free?'payment_claimed':'awaiting_payment_claim',now,accessToken,contact,customerKey,couponId,free?now:null,bonusMinutes?hours*60+bonusMinutes:null);
  return {order:getOrder(id)!,accessToken};
 }
 export function createManualBooking(name:string,contact:string,hours:number,amount:number,accountId:string,chatId:string):TestOrder {
@@ -236,7 +239,7 @@ export function assignOrder(id:string,accountId:string):{order:TestOrder;email:s
   if(!sold.changes)throw new Error('Account is already in use');
   db.prepare("INSERT INTO auto_reset_schedule (account_id,run_at,status,created_at) VALUES (?,?,'pending',?) ON CONFLICT(account_id) DO UPDATE SET run_at=excluded.run_at,status='pending',created_at=excluded.created_at").run(accountId,ends,now.toISOString());
   db.prepare("UPDATE test_orders SET status='approved',account_id=?,approved_at=?,expires_at=? WHERE id=? AND status='payment_claimed'").run(accountId,now.toISOString(),ends,id);
-  if (order.duration_minutes && order.duration_minutes > order.hours*60) {
+  if (order.coupon_id && order.amount > 0) {
    db.prepare('UPDATE checkout_coupons SET redeemed_at = COALESCE(redeemed_at, ?) WHERE order_id = ?').run(now.toISOString(),id);
   }
   return {order:getOrder(id)!,email:account.email,password:account.password};

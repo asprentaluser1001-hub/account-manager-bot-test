@@ -35,7 +35,7 @@ test('Cashfree live-mode HTTP integration and IMB rollback, with mocked provider
   if(href.startsWith('https://api.telegram.org/'))return Response.json({ok:true,result:{message_id:1}});
   if(href==='https://api.cashfree.com/pg/orders'){
    assert.equal(options.headers['x-client-id'],'fake-app');assert.equal(options.headers['x-api-version'],'2025-01-01');
-   const input=JSON.parse(options.body);assert.equal(input.customer_details.customer_phone,'9876543210');assert.equal(input.order_currency,'INR');assert.ok([50,100].includes(input.order_amount));
+   const input=JSON.parse(options.body);assert.equal(input.customer_details.customer_phone,'9876543210');assert.equal(input.order_currency,'INR');assert.ok([50,80,100].includes(input.order_amount));
    assert.ok(input.order_meta.return_url.startsWith('https://checkout.example.invalid/checkout?'));
    providerOrders.set(input.order_id,input);
    return Response.json(creationFailure?{message:'error'}:{order_id:input.order_id,payment_session_id:'session-'+input.order_id},{status:creationFailure?500:200});
@@ -65,7 +65,7 @@ test('Cashfree live-mode HTTP integration and IMB rollback, with mocked provider
   return fetch(base+'/api/checkout/cashfree/webhook',{method:'POST',headers:{'Content-Type':'application/json','x-webhook-timestamp':timestamp,'x-webhook-signature':valid?signature:'invalid'},body:raw});
  };
  try{
-  for(let i=0;i<5;i++)db.prepare('INSERT INTO accounts(id,name,email,password,created_at) VALUES (?,?,?,?,?)').run('sample-'+i,'Sample '+i,`sample${i}@example.invalid`,'not-live',new Date().toISOString());
+  for(let i=0;i<6;i++)db.prepare('INSERT INTO accounts(id,name,email,password,created_at) VALUES (?,?,?,?,?)').run('sample-'+i,'Sample '+i,`sample${i}@example.invalid`,'not-live',new Date().toISOString());
   const legacy=orders.createWebOrder('Legacy Customer','',1,'legacy-browser');
   assert.equal(orders.getOrder(legacy.order.id).payment_provider,'imb');
   assert.equal((await (await fetch(base+'/api/checkout/config')).json()).paymentProvider,'imb');
@@ -140,6 +140,32 @@ test('Cashfree live-mode HTTP integration and IMB rollback, with mocked provider
   assert.equal(db.prepare('SELECT run_at FROM auto_reset_schedule WHERE account_id=?').get(extended.account_id).run_at,extended.expires_at);
   assert.equal((await webhook(extension,{order_amount:50})).status,200);assert.equal(orders.getOrder(mini.orderId).expires_at,extended.expires_at);
   await select('cashfree');process.env.TELEGRAM_BOT_TOKEN='';
+  // A paid one-hour voucher cannot turn into a free, longer or duplicate booking.
+  const offer=await (await call('/api/payment-settings/coupons',{type:'hour80'},true)).json();
+  assert.match(offer.code,/^FRD-/);
+  const body={...checkout,bonusCode:offer.code.toLowerCase(),amount:1,retryToken:randomBytes(32).toString('hex')};
+  assert.equal((await call('/api/checkout/redeem',{...body,code:offer.code})).status,400);
+  assert.equal((await call('/api/checkout/orders',{...body,hours:2})).status,400);
+  creationFailure=true;
+  assert.equal((await call('/api/checkout/orders',body)).status,400);
+  creationFailure=false;
+  const special=await (await call('/api/checkout/orders',body)).json();
+  assert.equal(special.amount,80);
+  assert.equal(providerOrders.get(special.orderId).order_amount,80);
+  assert.equal((await (await call('/api/checkout/orders',body)).json()).orderId,special.orderId);
+  assert.equal(orders.getOrder(special.orderId).status,'awaiting_payment_claim');
+  assert.equal((await webhook(special)).status,400);
+  paymentAmount=80;
+  assert.equal((await webhook(special,{order_amount:80})).status,200);
+  paymentAmount=100;
+  const booked=orders.getOrder(special.orderId);
+  assert.equal(booked.status,'delivered');
+  assert.equal(Date.parse(booked.expires_at)-Date.parse(booked.approved_at),3600000);
+  assert.ok(db.prepare('SELECT redeemed_at FROM checkout_coupons WHERE id=?').get(offer.id).redeemed_at);
+  assert.equal((await call('/api/checkout/orders',{...body,retryToken:randomBytes(32).toString('hex')})).status,400);
+  const cancelled=await (await call('/api/payment-settings/coupons',{type:'hour80'},true)).json();
+  assert.equal((await call('/api/payment-settings/coupons/'+cancelled.id+'/cancel',{},true)).status,200);
+  assert.equal((await call('/api/checkout/orders',{...body,bonusCode:cancelled.code})).status,400);
   // Creation failure never silently charges through the alternate gateway.
   creationFailure=true;const failed=await call('/api/checkout/orders',{name:'Failed Customer',phone:'9876543210',hours:1});assert.equal(failed.status,400);creationFailure=false;
   // Paid with no stock remains claimed for admin attention, without credentials.

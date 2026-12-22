@@ -1,6 +1,5 @@
-import GlassEditor, {useSharedGlass} from './Glass';
+import {useSharedGlass} from './Glass';
 import {Accordion,AccordionGroup} from './Accordion';
-import AppearanceSettings from './AppearanceSettings';
 import {useAppearance} from './appearance';
 import {useSlidingIndicator} from './useSlidingIndicator';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -614,11 +613,8 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
             <Accordion title="Notifications" description="Booking alerts on this device">
               <section className="admin-panel" aria-label="Notification settings"><p className="text-sm text-slate-600 mb-4">Get booking alerts on this device.</p><button onClick={enablePush} disabled={pushState==='checking'||pushState==='unsupported'} className="admin-secondary" type="button">{pushState==='on'?'● Alerts on':pushState==='checking'?'Checking alerts…':pushState==='unsupported'?'Notifications unavailable':'🔔 Enable alerts'}</button></section>
             </Accordion>
-            <Accordion title="Shared glass" description="One design for admin and Mini App"><GlassEditor token={token} /></Accordion>
-            <Accordion title="Wallpaper" description="Upload a wallpaper or restore Pearl"><AppearanceSettings token={token} mode="wallpaper" /></Accordion>
-            <Accordion title="Accent theme" description="Choose colors for buttons and icons"><AppearanceSettings token={token} mode="accent" /></Accordion>
             <Accordion title="Payments" description="Checkout and payment options"><PaymentSettingsPanel token={token} /></Accordion>
-            <Accordion title="Checkout coupons" description="Generate single-use codes for free slots"><CouponPanel token={token} /></Accordion>
+            <Accordion title="Checkout coupons" description="Free slots, extra time and discounts"><CouponPanel token={token} /></Accordion>
             <Accordion title="Bot settings" description="Mini app link, support and proof media"><BotSettingsPanel token={token} /></Accordion>
             <Accordion title="Admin account" description="Password and app version"><SettingsPanel token={token} onLogout={onLogout} onBack={() => setActiveTab('accounts')} /></Accordion>
           </AccordionGroup>

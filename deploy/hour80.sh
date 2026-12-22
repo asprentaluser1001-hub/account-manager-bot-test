@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+live=/root/flingroulette-v4-prod
+unit=account-manager-test.service
+
+
+check_service(){
+  local pid
+  pid=$(systemctl show -p MainPID --value "$unit")
+  [[ "$pid" -gt 1 && $(readlink -f "/proc/$pid/cwd") == "$live/server" ]] || { echo 'Service mismatch. Stopping.'; exit 1; }
+  ss -ltnp 'sport = :4000' | grep -F "pid=$pid," >/dev/null
+  curl -fsS --max-time 5 http://127.0.0.1:4000/api/health | grep -F '"ok":true' >/dev/null
+}
+check_service
+work=$(mktemp -d /root/hour80.XXXXXXXX)
+echo "Workspace: $work"
+trap 'echo "Check failed at line $LINENO. Staging stopped."' ERR
+base64 -d <<'PATCH' | gzip -dc > "$work/change.diff"
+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
+9siFZ2WZ/h8LrpIlKWsAAA==
+PATCH
+mkdir "$work/stage" "$work/backup"
+cd "$live"
+# Keep credentials and live databases out of staging.
+tar --exclude=node_modules --exclude=dist --exclude='.env*' --exclude='*.db*' --exclude='.git' -cf - client server/*.ts server/lib server/routes server/package.json server/tsconfig.json | tar -xf - -C "$work/stage"
+cd "$work/stage"
+git apply --check "$work/change.diff"
+git apply "$work/change.diff"
+for part in client server; do
+  ln -s "$live/$part/node_modules" "$part/node_modules"
+  (cd "$part"; npm run build)
+done
+grep -F 'hour80' server/dist/routes/checkout.js >/dev/null
+grep -F 'FRD-' client/dist/assets/*.js >/dev/null
+echo 'Build passed. No live changes yet.'
+if [[ ${1:-} != --install ]]; then exit 0; fi
+check_service
+cd "$live"
+files=(client/src/App.tsx client/src/Checkout.tsx client/src/CouponPanel.tsx server/lib/coupons.ts server/lib/testOrders.ts server/routes/checkout.ts server/dist/lib/coupons.js server/dist/lib/testOrders.js server/dist/routes/checkout.js client/dist/index.html)
+git apply --check "$work/change.diff"
+for f in "${files[@]}"; do
+  test -s "$work/stage/$f"
+  cp --parents -p "$f" "$work/backup"
+done
+rollback(){
+  trap - ERR INT TERM
+  echo 'Restoring previous files'
+  cp -a "$work/backup/." "$live/"
+  systemctl restart "$unit"
+  exit 1
+}
+trap rollback ERR INT TERM
+cp -a "$work/stage/client/dist/assets/." client/dist/assets/
+for f in "${files[@]}"; do
+  install -m 644 "$work/stage/$f" "$f.next"
+  mv "$f.next" "$f"
+done
+systemctl restart "$unit"
+curl -fsS --retry 8 --retry-connrefused --retry-delay 1 --max-time 5 http://127.0.0.1:4000/api/checkout/config | grep -F '"hour80":true' >/dev/null
+curl -fsS --max-time 5 http://127.0.0.1:4000/checkout | cmp - client/dist/index.html
+check_service
+trap - ERR INT TERM
+echo "Installed. Previous files in $work/backup. Open More > Checkout coupons."
