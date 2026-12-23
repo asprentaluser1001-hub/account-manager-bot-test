@@ -12,6 +12,7 @@ import Checkout from './Checkout';
 import OverviewPanel from './OverviewPanel';
 import BookingControls from './BookingControls';
 import AccountRecovery from './AccountRecovery';
+import ManualVerification from './ManualVerification';
 import V3Reports from './V3Reports';
 import ManualExtension from './ManualExtension';
 import { usePreviewMode } from './usePreviewMode';
@@ -642,6 +643,8 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
             {error}
           </div>
         )}
+
+        <ManualVerification />
 
         {/* Add form */}
         {showAdd && (
