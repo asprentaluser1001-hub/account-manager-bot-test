@@ -3,7 +3,8 @@ import {Router,json,Request,Response,NextFunction} from 'express';
 import {adminAuth} from '../auth';
 import {db} from '../db';
 import {verifyMiniAppData,MiniAppUser} from '../lib/miniAppAuth';
-import {createWebOrder,customerHasFailedReset,getOrder,markGatewayError,PRICES,saveGatewayLinks,TestOrder} from '../lib/testOrders';
+import {supportContactUrl} from './checkout';
+import {directOnly,directMessage,directPlans,onlinePrices,createWebOrder,customerHasFailedReset,getOrder,markGatewayError,PRICES,saveGatewayLinks,TestOrder} from '../lib/testOrders';
 import {createImbOrder} from '../lib/imbPayment';
 import {activePaymentProvider,paymentGatewayConfig} from '../lib/paymentGateway';
 import {setting} from '../lib/telegramBot';
@@ -26,15 +27,16 @@ miniAppRouter.get('/me',(req:CustomerRequest,res)=>{
  const rows=db.prepare("SELECT id,hours,amount,status,created_at,expires_at FROM test_orders WHERE chat_id=? AND COALESCE(order_type,'booking')='booking' AND status IN ('approved','delivered','delivery_failed','expired','reset_failed','cancelled','reserved','reservation_failed','payment_late') ORDER BY created_at DESC LIMIT 12")
   .all(user.id) as Array<{id:string;hours:number;amount:number;status:string;created_at:string;expires_at:string|null}>;
  const support=setting('support_username');
- const slots=availability(Number(req.query.hours)||1);
+ const slots=availability(directOnly(Number(req.query.hours))?1:Number(req.query.hours)||1);
  const credentials=active?.account_id&&active.status!=='delivery_failed'?db.prepare('SELECT email,password FROM accounts WHERE id=? AND sold=1 AND sold_until=?').get(active.account_id,active.expires_at):null;
  const reservations=db.prepare("SELECT o.id,o.hours,o.status,s.starts_at AS startsAt,s.ends_at AS endsAt FROM test_orders o JOIN booking_slots s ON s.order_id=o.id WHERE o.chat_id=? AND o.status='reserved' ORDER BY s.starts_at").all(user.id);
  const eligibility=active?extensionEligibility(active):null;
  const pendingPayment=active?db.prepare("SELECT 1 FROM booking_slots s JOIN test_orders o ON o.id=s.order_id WHERE o.parent_order_id=? AND s.status='hold' AND s.kind='extension' AND s.starts_at=?").get(active.id,active.expires_at):null;
- res.json({user,slots,reservations,available:slots.some(slot=>!slot.used&&!slot.resetPending),blocked:customerHasFailedReset(user.id),prices:PRICES,supportUsername:/^[a-zA-Z][a-zA-Z0-9_]{4,31}$/.test(support)?support:null,active:active?{id:active.id,hours:active.hours,startsAt:active.approved_at,expiresAt:active.expires_at,status:active.status,credentials,extensionAllowed:!!pendingPayment||eligibility?.allowed,extensionReason:eligibility?.reason,extensionPending:!!pendingPayment,extensionRequested:false}:null,recent:rows.filter(row=>confirmed.includes(row.status)).map(row=>({id:row.id,hours:row.hours,amount:row.amount,status:row.status,createdAt:row.created_at,expiresAt:row.expires_at}))});
+ res.json({user,slots,reservations,available:slots.some(slot=>!slot.used&&!slot.resetPending),blocked:customerHasFailedReset(user.id),prices:onlinePrices,directPlans,supportUrl:supportContactUrl(),supportUsername:/^[a-zA-Z][a-zA-Z0-9_]{4,31}$/.test(support)?support:null,active:active?{id:active.id,hours:active.hours,startsAt:active.approved_at,expiresAt:active.expires_at,status:active.status,credentials,extensionAllowed:!!pendingPayment||eligibility?.allowed,extensionReason:eligibility?.reason,extensionPending:!!pendingPayment,extensionRequested:false}:null,recent:rows.filter(row=>confirmed.includes(row.status)).map(row=>({id:row.id,hours:row.hours,amount:row.amount,status:row.status,createdAt:row.created_at,expiresAt:row.expires_at}))});
 });
 miniAppRouter.post('/book',async(req:CustomerRequest,res)=>{
  const user=req.miniUser!,hours=Number(req.body?.hours);
+ if(directOnly(hours))return res.status(409).json({error:directMessage,supportUrl:supportContactUrl()});
  if(!Object.prototype.hasOwnProperty.call(PRICES,hours))return res.status(400).json({error:'Choose a valid booking duration'});
  if(activeFor(user.id)&&!req.body?.advance)return res.status(409).json({error:'Your current booking is still active'});
  const preview=process.env.V3_PREVIEW==='true'&&process.env.PAYMENT_MODE==='mock';

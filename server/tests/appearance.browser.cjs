@@ -9,10 +9,12 @@ const {appearanceRouter}=require(root+'/server/dist/routes/appearance');const {d
 const app=express();app.use('/api/appearance',appearanceRouter);
 const now=new Date().toISOString(),end=new Date(Date.now()+3600000).toISOString();
 const account={id:'sample',name:'Sample ID',email:'sample@example.invalid',password:'sample-only',sold:false,soldUntil:null,last_reset_at:null,created_at:now,autoResetAt:null,autoResetStatus:null};
-app.get('/api/checkout/config',(_q,r)=>r.json({brand:'FlingRoulette',support:'',supportUrl:'',mockPayment:false,gatewayEnabled:true,available:true,paymentProvider:'imb',plans:[{hours:1,amount:100}]}));
+const directPlans=require(root+'/server/dist/lib/testOrders').directPlans;
+const supportUrl='https://t.me/SampleAdmin';
+app.get('/api/checkout/config',(_q,r)=>r.json({brand:'FlingRoulette',support:'',supportUrl,directPlans,mockPayment:false,gatewayEnabled:true,available:true,paymentProvider:'imb',plans:[{hours:1,amount:100}]}));
 app.get('/api/accounts',(_q,r)=>r.json({accounts:[account]}));app.get('/api/history',(_q,r)=>r.json({history:[]}));
 app.get('/api/test-orders',(_q,r)=>r.json({orders:[{id:'DEMO',username:'Sample customer',amount:100,hours:1,status:'approved',account_id:'sample',account_name:'Sample ID',account_email:'sample@example.invalid',created_at:now,expires_at:end}],blocks:[],summary:{available:1,revenue:100,sales:1,bookings:1,customers:1,pending:{n:0}},finance:{days:[],cutoff:'2026-09-26'},available:[account],active:[]}));
-app.get('/api/miniapp/me',(_q,r)=>r.json({slots:[],reservations:[],user:{id:'sample',name:'Sample customer'},available:true,blocked:false,prices:{1:100,2:150},supportUsername:null,active:null,recent:[]}));
+app.get('/api/miniapp/me',(_q,r)=>r.json({slots:[],reservations:[],user:{id:'sample',name:'Sample customer'},available:true,blocked:false,directPlans,supportUrl,prices:{1:100,2:150},supportUsername:null,active:null,recent:[]}));
 app.use('/api/payment-settings',require(root+'/server/dist/routes/checkout').paymentSettingsRouter);
 app.get('/api/bot-settings',(_q,r)=>r.json({miniAppUrl:'',supportUsername:'',proofs:[]}));app.get('/api/*',(_q,r)=>r.json({refunds:[],requests:[]}));
 app.use(express.static(root+'/client/dist'));app.get('*',(_q,r)=>r.sendFile(root+'/client/dist/index.html'));
@@ -44,6 +46,28 @@ for(const suffix of ['?coupon=1','?new=1&hours=2']){
  await checkout.getByText(/Continue to IMB/).waitFor();
  await checkout.close();
 }
+for(const {hours,label} of directPlans){
+ const web=await context.newPage();
+ await web.goto(origin+'/checkout?new=1&hours='+hours);
+ const link=web.getByRole('link',{name:'Contact admin for '+label});
+ await link.waitFor();
+ assert.ok((await link.getAttribute('href')).startsWith(supportUrl+'?text='));
+ assert.equal(await web.locator('form, .plan-card').count(),0);
+ await web.close();
+}
+const past=await context.newPage();
+let paid=false;
+await past.route('**/api/checkout/orders/*',route=>route.fulfill({json:{
+ hours:168,amount:750,status:paid?'reserved':'awaiting_payment_claim',payment_url:'https://example.invalid',payment_provider:'imb'
+}}));
+const oldLink=origin+'/checkout?order=WEB-SAMPLE01&token=test&amount=750&hours=168';
+await past.goto(oldLink);
+await past.getByText(/If you already paid/).waitFor();
+assert.equal(await past.getByText('Open payment in browser').count(),0);
+paid=true;
+await past.goto(oldLink);
+await past.getByText('Advance booking confirmed').waitFor();
+await past.close();
 const mini=await context.newPage();mini.on('pageerror',e=>errors.push(e.message));await mini.goto(origin+'/miniapp');await mini.getByRole('heading',{name:'Hello, Sample'}).waitFor();
 const endpoint=origin+'/api/appearance/glass';
 const initial=await (await fetch(endpoint)).json();
@@ -90,6 +114,8 @@ const published=await (await fetch(endpoint)).json();
 assert.equal((await fetch(origin+published.image)).headers.get('content-type'),'image/jpeg');
 await mini.getByText('Book',{exact:true}).click();
 await mini.getByText('Choose access').waitFor();
+assert.equal(await mini.getByRole('link',{name:/Contact admin for/}).count(),3);
+assert.equal(await mini.locator('select option').count(),2);
 await mini.screenshot({path:path.join(screenshotDir,'glass-dark.png')});
 assert.equal((await put({...published,settings:null,image:null})).status,200);
 await page.reload();

@@ -70,7 +70,7 @@ const money = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
 const duration = (hours: number) =>
   hours === 0.5
     ? "30 minutes"
-    : hours === 168
+    : hours === 24 ? "1 day" : hours === 168
     ? "1 week"
     : hours === 720
       ? "1 month"
@@ -491,9 +491,10 @@ export default function OrdersPanel({
               value={manual.hours}
               onChange={(e) => {
                 const hours = Number(e.target.value);
-                setManual({ ...manual, hours, amount: prices[hours] });
+                setManual({ ...manual, hours, amount: prices[hours] ?? 0 });
               }}
             >
+              <option value={24}>1 day · Enter agreed amount</option>
               {Object.entries(prices).map(([hours, price]) => (
                 <option key={hours} value={hours}>
                   {duration(Number(hours))} · {money(price)}
@@ -510,7 +511,7 @@ export default function OrdersPanel({
               max={100000}
               step={1}
               className="mt-1 w-full rounded-xl border p-3"
-              value={manual.amount}
+              value={manual.hours===24&&!manual.amount?'':manual.amount}
               onChange={(e) =>
                 setManual({ ...manual, amount: Number(e.target.value) })
               }

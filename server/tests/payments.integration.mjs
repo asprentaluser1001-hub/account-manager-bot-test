@@ -65,7 +65,15 @@ test('Cashfree live-mode HTTP integration and IMB rollback, with mocked provider
   return fetch(base+'/api/checkout/cashfree/webhook',{method:'POST',headers:{'Content-Type':'application/json','x-webhook-timestamp':timestamp,'x-webhook-signature':valid?signature:'invalid'},body:raw});
  };
  try{
-  for(let i=0;i<6;i++)db.prepare('INSERT INTO accounts(id,name,email,password,created_at) VALUES (?,?,?,?,?)').run('sample-'+i,'Sample '+i,`sample${i}@example.invalid`,'not-live',new Date().toISOString());
+  for(let i=0;i<7;i++)db.prepare('INSERT INTO accounts(id,name,email,password,created_at) VALUES (?,?,?,?,?)').run('sample-'+i,'Sample '+i,`sample${i}@example.invalid`,'not-live',new Date().toISOString());
+  const config=await (await fetch(base+'/api/checkout/config')).json();
+  assert.deepEqual(config.directPlans.map(p=>p.hours),[24,168,720]);
+  assert.ok(config.plans.every(p=>p.hours<24));
+  for(const hours of [24,168,720]){
+   assert.equal((await call('/api/checkout/orders',{hours,name:'Sample Customer'})).status,409);
+  }
+  assert.equal(providerCalls,0);
+  assert.equal(db.prepare('SELECT count(*) n FROM test_orders').get().n,0);
   const legacy=orders.createWebOrder('Legacy Customer','',1,'legacy-browser');
   assert.equal(orders.getOrder(legacy.order.id).payment_provider,'imb');
   assert.equal((await (await fetch(base+'/api/checkout/config')).json()).paymentProvider,'imb');
@@ -168,6 +176,9 @@ test('Cashfree live-mode HTTP integration and IMB rollback, with mocked provider
   assert.equal((await call('/api/checkout/orders',{...body,bonusCode:cancelled.code})).status,400);
   // Creation failure never silently charges through the alternate gateway.
   creationFailure=true;const failed=await call('/api/checkout/orders',{name:'Failed Customer',phone:'9876543210',hours:1});assert.equal(failed.status,400);creationFailure=false;
+  const day=orders.createManualBooking('Daily customer','',24,321,'sample-5','');
+  assert.equal(day.amount,321);
+  assert.equal(Date.parse(day.expires_at)-Date.parse(day.approved_at),86400000);
   // Paid with no stock remains claimed for admin attention, without credentials.
   const fourth=await (await call('/api/checkout/orders',{name:'Stock Customer',phone:'9876543210',hours:1})).json();
   db.prepare('UPDATE accounts SET sold=1').run();

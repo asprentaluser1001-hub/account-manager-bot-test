@@ -63,6 +63,11 @@ test('Mini App verifies Telegram identity and keeps customers separated',async()
   server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
   const base=`http://127.0.0.1:${server.address().port}`;
   const call=async(path,init,method='GET',body)=>{const r=await fetch(base+path,{method,headers:{'X-Telegram-Init-Data':init,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});return {status:r.status,data:await r.json()}};
+  for(const hours of [24,168,720]) for(const advance of [true,false]){
+   const r=await call('/api/miniapp/book',alice,'POST',{hours,advance});
+   assert.equal(r.status,409);assert.match(r.data.error,/admin/);
+  }
+  assert.equal(db.prepare('SELECT count(*) n FROM test_orders').get().n,0);
   // Reproduce the customer report through both quick and advance booking APIs.
   for(const [index,first_name] of ['.','A','李'].entries()){
    const id=String(91000+index),init=signed(id,Math.floor(Date.now()/1000),false,{first_name});

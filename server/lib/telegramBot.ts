@@ -1,5 +1,5 @@
 import {db} from '../db';
-import {PRICES} from './testOrders';
+import {directOnly,directMessage,onlinePrices} from './testOrders';
 import {approveOrder,availableAccounts,customerHasFailedReset,claimPayment,createOrder,getOrder,markDelivered,markDeliveryFailed,rejectOrder,TestOrder} from './testOrders';
 const token=process.env.TELEGRAM_BOT_TOKEN||'';
 const adminId=process.env.TELEGRAM_ADMIN_ID||'';
@@ -25,10 +25,15 @@ export function addProof(fileId:string,kind:'photo'|'video'){
 }
 export function removeProof(id:number){return db.prepare('DELETE FROM proof_media WHERE id=?').run(id).changes>0;}
 export function clearProofs(){db.prepare('DELETE FROM proof_media').run();}
-function duration(hours:number){return hours===0.5?'30 minutes':hours===168?'1 week (7 days)':hours===720?'1 month (30 days)':`${hours} hour${hours===1?'':'s'}`;}
-function rateList(){return Object.entries(PRICES).map(([h,p])=>`${duration(Number(h))}: ₹${p}`).join('\n');}
+function duration(hours:number){return hours===0.5?'30 minutes':hours===24?'1 day':hours===168?'1 week (7 days)':hours===720?'1 month (30 days)':`${hours} hour${hours===1?'':'s'}`;}
+function rateList(){return Object.entries(onlinePrices).map(([h,p])=>`${duration(Number(h))}: ₹${p}`).join('\n')+'\n\n1 day · Ask for price\n1 week · ₹750\n1 month · ₹1,800\n'+directMessage;}
 function supportButton():{text:string;url?:string;callback_data?:string}{
  const username=setting('support_username');
+ if(!username&&db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='payment_settings'").get()){
+  const support=(db.prepare("SELECT value FROM payment_settings WHERE key='support'").get() as {value:string}|undefined)?.value.trim()||'';
+  const match=support.match(/^(?:https:\/\/t\.me\/|@)?([a-zA-Z][a-zA-Z0-9_]{4,31})$/);
+  if(match)return {text:'Contact admin',url:'https://t.me/'+match[1]};
+ }
  return username?{text:'Contact admin',url:`https://t.me/${username}`}:{text:'Contact admin',callback_data:'support'};
 }
 export function miniAppUrl():string {
@@ -40,7 +45,7 @@ export function miniAppPrompt(){
 }
 function menu(){
  const prompt=miniAppPrompt();
- return buttons([[prompt?.button||{text:'Open Mini App',callback_data:'miniapp'}],[{text:'Show Proofs',callback_data:'proofs'}]]);
+ return buttons([[prompt?.button||{text:'Open Mini App',callback_data:'miniapp'}],[{text:'Show Proofs',callback_data:'proofs'}],[supportButton()]]);
 }
 const homeButton={text:'🏠 Home',callback_data:'home'};
 async function showAvailability(chatId:string,messageId?:number){
@@ -53,7 +58,7 @@ async function showAvailability(chatId:string,messageId?:number){
 async function showPlans(chatId:string){
  if(customerHasFailedReset(chatId)){await say(chatId,'Your booking is paused after a failed password reset until the admin approves you. Please contact the admin.',buttons([[supportButton()],[homeButton]]));return;}
  if(!availableAccounts().length){await showAvailability(chatId);return;}
- await say(chatId,`Choose your duration. Time starts when the admin approves. ${sandboxMode?'This is a test; no payment is collected.':'Payment is verified manually before access is sent.'}`,buttons(Object.entries(PRICES).map(([h,p])=>[{text:`${duration(Number(h))} · ₹${p}`,callback_data:`hours:${h}`}]).concat([[supportButton() as any],[homeButton]])));
+ await say(chatId,`Choose your duration. Time starts when the admin approves. ${sandboxMode?'This is a test; no payment is collected.':'Payment is verified manually before access is sent.'}`,buttons(Object.entries(onlinePrices).map(([h,p])=>[{text:`${duration(Number(h))} · ₹${p}`,callback_data:`hours:${h}`}]).concat([[supportButton() as any],[homeButton]])));
 }
 function availabilityText(){
  const n=availableAccounts().length;
@@ -190,6 +195,7 @@ async function handleCallback(c:any){
   } else if(data.startsWith('hours:')){
    if(customerHasFailedReset(chatId)){await showPlans(chatId);return;}
    const hours=Number(data.slice(6));
+   if(directOnly(hours)){await say(chatId,duration(hours)+' · '+directMessage,buttons([[supportButton()],[homeButton]]));return;}
    if(checkoutUrl){
     const link=new URL('/checkout',checkoutUrl);link.searchParams.set('hours',String(hours));link.searchParams.set('new','1');
     await say(chatId,sandboxMode?`Create a TEST booking for ${duration(hours)} on the preview checkout. No payment is collected.`:`Book ${duration(hours)} through secure checkout. Enter your name on the checkout page, then continue to secure payment.`,buttons([[{text:sandboxMode?'Open test checkout':'Book through secure checkout',url:link.toString()}],[homeButton]]));

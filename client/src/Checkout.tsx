@@ -1,8 +1,9 @@
+import {DirectPlans,directHours,type DirectPlan} from './DirectPlans';
 import {useEffect,useMemo,useState} from 'react';
 import {isTelegramCheckout,openPaymentInBrowser} from './checkoutBrowser';
 
 type Plan={hours:number;amount:number};
-type Config={brand:string;support:string;supportUrl:string;plans:Plan[];available:boolean;gatewayEnabled:boolean;mockPayment:boolean;paymentProvider:"imb"|"cashfree"};
+type Config={directPlans?:DirectPlan[];brand:string;support:string;supportUrl:string;plans:Plan[];available:boolean;gatewayEnabled:boolean;mockPayment:boolean;paymentProvider:"imb"|"cashfree"};
 type SavedOrder={orderId:string;accessToken:string;amount:number;hours:number};
 type OrderStatus={duration_minutes?:number|null;id:string;username:string;hours:number;amount:number;status:string;created_at:string;claimed_at:string|null;approved_at:string|null;expires_at:string|null;error:string|null;starts_at?:string;payment_deadline?:string;order_type?:string;payment_provider?:"imb"|"cashfree";payment_session_id?:string;cashfree_environment?:"sandbox"|"production";payment_url?:string;phonepe_link?:string;paytm_link?:string;bhim_link?:string;credentials:null|{email:string;password:string}};
 
@@ -17,14 +18,14 @@ function couponRetryToken() {
  sessionStorage.setItem(COUPON_RETRY_KEY, token);
  return token;
 }
-const duration=(hours:number)=>hours===0.5?'30 minutes':hours===168?'1 week':hours===720?'1 month':`${hours} hour${hours===1?'':'s'}`;
+const duration=(hours:number)=>hours===0.5?'30 minutes':hours===24?'1 day':hours===168?'1 week':hours===720?'1 month':`${hours} hour${hours===1?'':'s'}`;
 function linkedOrder():SavedOrder|null{
  const query=new URLSearchParams(window.location.search),orderId=query.get('order')||'',accessToken=query.get('token')||'',amount=Number(query.get('amount')),hours=Number(query.get('hours'));
- return orderId&&accessToken&&Number.isFinite(amount)&&amount>0&&[0.5,1,2,3,168,720].includes(hours)?{orderId,accessToken,amount,hours}:null;
+ return orderId&&accessToken&&Number.isFinite(amount)&&amount>0&&[0.5,1,2,3,24,168,720].includes(hours)?{orderId,accessToken,amount,hours}:null;
 }
 
 export default function Checkout(){
- const [config,setConfig]=useState<Config|null>(null),[lockedHours]=useState<number|null>(()=>{const query=new URLSearchParams(window.location.search);const value=Number(query.get('hours'));return query.get('new')==='1'&&[0.5,1,2,3,168,720].includes(value)?value:null}),[selected,setSelected]=useState<number>(()=>{const value=Number(new URLSearchParams(window.location.search).get('hours'));return [0.5,1,2,3,168,720].includes(value)?value:1}),[name,setName]=useState(''),[phone,setPhone]=useState('');
+ const [config,setConfig]=useState<Config|null>(null),[lockedHours]=useState<number|null>(()=>{const query=new URLSearchParams(window.location.search);const value=Number(query.get('hours'));return directHours(value)?value:query.get('new')==='1'&&[0.5,1,2,3,24,168,720].includes(value)?value:null}),[selected,setSelected]=useState<number>(()=>{const value=Number(new URLSearchParams(window.location.search).get('hours'));return [0.5,1,2,3,24,168,720].includes(value)?value:1}),[name,setName]=useState(''),[phone,setPhone]=useState('');
  const [couponOnly]=useState(()=>new URLSearchParams(window.location.search).get('coupon')==='1');
  const [coupon,setCoupon]=useState('');
  const bonusCoupon=/^FRB-/i.test(coupon.trim());
@@ -107,6 +108,8 @@ export default function Checkout(){
  const total=order?.approved_at&&order.expires_at?new Date(order.expires_at).getTime()-new Date(order.approved_at).getTime():0;
  const remainingText=`${Math.floor(remaining/3600000)}h ${String(Math.floor(remaining/60000)%60).padStart(2,'0')}m ${String(Math.floor(remaining/1000)%60).padStart(2,'0')}s`;
  const supportUrl=config.supportUrl;
+ const contactOnly=!!lockedHours&&directHours(lockedHours);
+ const pendingDirect=directHours(order?.hours??saved?.hours??0);
  const providerLabel=config.paymentProvider==='cashfree'?'Cashfree':'IMB';
  const showCouponLoading = saved?.amount === 0 && !approved && !resetFailed && !expired;
  const showPayment = !!saved && saved.amount > 0 && !waiting && !approved && !rejected && !resetFailed && !expired &&
@@ -116,12 +119,14 @@ export default function Checkout(){
  return <div className="checkout-shell">
   <header className="checkout-header"><a href="/checkout" className="checkout-brand"><span>FR</span>{config.brand}</a><div className="checkout-secure">Secure order</div></header>
   <main className="checkout-main">
-   <section className="checkout-intro"><p className="checkout-kicker">{config.mockPayment?'V3 TEST PREVIEW':'PRIVATE ACCESS'}</p><h1>Choose your access time</h1><p>{config.mockPayment?'Create a sample booking. No payment is collected in this preview.':'Pick a plan, pay securely, and receive access after payment verification.'}</p></section>
+   <section className="checkout-intro"><p className="checkout-kicker">{config.mockPayment?'V3 TEST PREVIEW':'PRIVATE ACCESS'}</p><h1>Choose your access time</h1><p>{config.mockPayment?'Create a sample booking. No payment is collected in this preview.':'Hourly plans use secure checkout. Longer packages are arranged directly with the admin.'}</p></section>
    {error&&<div className="checkout-alert error" role="alert">{error}{error.includes("Booking paused")&&supportUrl&&<a className="checkout-primary block" href={supportUrl}>Contact admin</a>}</div>}
    {saved && couponOnly && <a className="checkout-link" href="/checkout">Open regular checkout</a>}
    {saved && !showCouponLoading && !showPayment && !expired && !rejected && redeemCouponLink}
-   {!saved&&<>
-    <div className={`availability ${config.available?'available':'unavailable'}`}><span></span>{config.available?'Access is available now':'Currently unavailable'}</div>
+   {!saved&&(contactOnly||(!couponOnly&&!lockedHours))&&<DirectPlans plans={config.directPlans||[]} contact={supportUrl} only={lockedHours||undefined}/>}
+   {!saved&&contactOnly&&<a className="checkout-link" href="/checkout?new=1">See hourly plans</a>}
+   {!saved&&!contactOnly&&<>
+    <div className={`availability ${config.available?'available':'unavailable'}`}><span></span>{config.available?'Hourly access is available now':'Currently unavailable'}</div>
     {!hour80&&(!couponOnly||bonusCoupon)&&<div className="plan-grid">{config.plans.filter(item=>!lockedHours||item.hours===lockedHours).map(item=><button key={item.hours} onClick={()=>{if(!lockedHours)setSelected(item.hours)}} className={`plan-card ${selected===item.hours?'selected':''}`}><span>{duration(item.hours)}</span><strong>₹{item.amount}</strong>{selected===item.hours&&<em>Selected</em>}</button>)}</div>}
     <form onSubmit={createOrder} className="checkout-card checkout-form">
      <div><label>Your name</label><input value={name} onChange={e=>setName(e.target.value)} placeholder="Name" required minLength={2} maxLength={64}/></div>
@@ -142,7 +147,8 @@ export default function Checkout(){
     </form>
    </>}
    {showCouponLoading&&saved&&<div className="checkout-card status-card"><h2>Coupon redeemed</h2><p>{duration(saved.hours)} · ₹0</p><p>Loading your booking details…</p>{redeemCouponLink}<button className="checkout-link" onClick={startOver}>Start a new booking</button></div>}
-   {showPayment&&saved&&<div className="checkout-card payment-card">
+   {showPayment&&saved&&pendingDirect&&<DirectPlans plans={config.directPlans||[]} only={order?.hours??saved.hours} contact={supportUrl} orderId={saved.orderId}/>}
+   {showPayment&&saved&&!pendingDirect&&<div className="checkout-card payment-card">
     {order?.order_type==='extension'&&<p className="checkout-note">Extend by 1 hour · ₹50. Payment must be confirmed before {order.payment_deadline?new Date(order.payment_deadline).toLocaleString():'your original booking ends'}. Opening payment does not change your timer.</p>}<div className="order-id"><span>Order</span><strong>{saved.orderId}</strong></div>
     {order?.duration_minutes===saved.hours*60+30&&<p className="checkout-note">Includes 30 extra minutes after payment.</p>}
     <div className="amount-due"><span>{config.mockPayment?'Sample amount':'Pay exactly'}</span><strong>₹{saved.amount}</strong></div>

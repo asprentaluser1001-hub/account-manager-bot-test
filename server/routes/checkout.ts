@@ -2,7 +2,7 @@ import {confirmSlotPayment} from '../lib/v5Bookings';
 import {Router,json,raw,urlencoded,Request} from 'express';
 import {randomBytes} from 'crypto';
 import {adminAuth} from '../auth';
-import {approveOrder,availableAccounts,customerIsBlocked,claimGatewayPayment,createWebOrder,markDelivered,markGatewayError,PRICES,publicWebOrder,saveGatewayLinks,submitWebProof,getOrder} from '../lib/testOrders';
+import {directOnly,directMessage,directPlans,approveOrder,availableAccounts,customerIsBlocked,claimGatewayPayment,createWebOrder,markDelivered,markGatewayError,PRICES,publicWebOrder,saveGatewayLinks,submitWebProof,getOrder} from '../lib/testOrders';
 import {db} from '../db';
 import {cancelCoupon, createPaidCouponCheckout, generateCoupon, listCoupons, redeemCoupon, releaseFailedPaidCoupon} from '../lib/coupons';
 import {sendAdminClaim,sendCustomerDelivery,setting as botSetting} from '../lib/telegramBot';
@@ -23,7 +23,7 @@ const supportUrl=(value:string):string=>{
 export const supportContactUrl=()=>supportUrl(getSetting('support'))||supportUrl(botSetting('support_username'));
 const plans=Object.entries(PRICES).map(([hours,amount])=>({hours:Number(hours),amount}));
 const mockPayment=()=>process.env.V3_PREVIEW==='true' && process.env.PAYMENT_MODE==='mock';
-const clientConfig=()=>({hour80:true,brand:getSetting('brand')||'FlingRoulette',payeeName:mockPayment()?'':getSetting('payee_name'),upiId:mockPayment()?'':getSetting('upi_id'),qrDataUrl:mockPayment()?'':getSetting('qr_data_url'),support:getSetting('support'),supportUrl:supportContactUrl(),plans,available:availableAccounts().length>0,...paymentGatewayConfig(),mockPayment:mockPayment()});
+const clientConfig=()=>({hour80:true,brand:getSetting('brand')||'FlingRoulette',payeeName:mockPayment()?'':getSetting('payee_name'),upiId:mockPayment()?'':getSetting('upi_id'),qrDataUrl:mockPayment()?'':getSetting('qr_data_url'),support:getSetting('support'),supportUrl:supportContactUrl(),directPlans,plans:plans.filter(plan=>!directOnly(plan.hours)),available:availableAccounts().length>0,...paymentGatewayConfig(),mockPayment:mockPayment()});
 
 const attempts=new Map<string,{count:number;reset:number}>();
 function limited(req:Request){
@@ -62,6 +62,7 @@ checkoutRouter.post('/redeem', json({limit: '4kb'}), (req,res) => {
 checkoutRouter.post('/orders',json({limit:'32kb'}),async(req,res)=>{
  try{
   if(limited(req))return res.status(429).json({error:'Too many attempts. Please wait and try again.'});
+  if(directOnly(Number(req.body?.hours)))return res.status(409).json({error:directMessage,supportUrl:supportContactUrl()});
   const provider=activePaymentProvider();
   if(!mockPayment() && !paymentGatewayConfig().gatewayEnabled)return res.status(503).json({error:'Payment is temporarily unavailable. Please contact support.'});
   const phone=String(req.body.phone||'').replace(/[ +()-]/g,'').replace(/^91(?=\d{10}$)/,'');
@@ -99,7 +100,7 @@ checkoutRouter.post('/orders',json({limit:'32kb'}),async(req,res)=>{
  catch(error){const message=error instanceof Error?error.message:'Could not create order';return res.status(message.startsWith('Booking paused')?403:400).json({error:message});}
 });
 checkoutRouter.post('/orders/:id/proof',json({limit:'5mb'}),async(req,res)=>{
- try{if(mockPayment())return res.status(403).json({error:'Payment proof is disabled in the test preview; no payment is collected.'});if(limited(req))return res.status(429).json({error:'Too many attempts. Please wait and try again.'});const pending=getOrder(req.params.id);if(pending?.coupon_id && pending.amount>0)return res.status(403).json({error:'Paid coupon checkout requires payment gateway verification.'});const order=submitWebProof(req.params.id,String(req.body.accessToken||''),String(req.body.paymentReference||''),String(req.body.proofDataUrl||''));const [adminAlerted,pushAlerts]=await Promise.all([sendAdminClaim(order),sendApprovalPush(order)]);return res.json({status:order.status,adminAlerted,pushAlerts});}
+ try{if(mockPayment())return res.status(403).json({error:'Payment proof is disabled in the test preview; no payment is collected.'});if(limited(req))return res.status(429).json({error:'Too many attempts. Please wait and try again.'});const pending=getOrder(req.params.id);if(pending&&directOnly(pending.hours))return res.status(409).json({error:directMessage});if(pending?.coupon_id && pending.amount>0)return res.status(403).json({error:'Paid coupon checkout requires payment gateway verification.'});const order=submitWebProof(req.params.id,String(req.body.accessToken||''),String(req.body.paymentReference||''),String(req.body.proofDataUrl||''));const [adminAlerted,pushAlerts]=await Promise.all([sendAdminClaim(order),sendApprovalPush(order)]);return res.json({status:order.status,adminAlerted,pushAlerts});}
  catch(error){return res.status(400).json({error:error instanceof Error?error.message:'Could not submit payment proof'});}
 });
 checkoutRouter.get('/orders/:id',async(req,res)=>{
@@ -185,6 +186,7 @@ checkoutRouter.post('/orders/:id/session',json({limit:'8kb'}),async(req,res)=>{
   if(limited(req))return res.status(429).json({error:'Please wait before trying again.'});
   const order=getOrder(req.params.id);
   if(!order||!order.access_token||order.access_token!==req.body?.accessToken)return res.status(404).json({error:'Order not found'});
+  if(directOnly(order.hours))return res.status(409).json({error:directMessage,supportUrl:supportContactUrl()});
   if(order.payment_provider!=='cashfree'||order.status!=='awaiting_payment_claim')return res.status(400).json({error:'This order cannot start payment'});
   if(order.cashfree_session_id)return res.json(publicWebOrder(order.id,order.access_token));
   const phone=String(req.body.phone||'').replace(/[ +()-]/g,'').replace(/^91(?=\d{10}$)/,'');

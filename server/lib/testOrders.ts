@@ -5,6 +5,14 @@ import {assertBookingWindow,releaseHold,availability} from './v5Bookings';
 
 export type TestOrder = { account_name?:string|null; account_email?:string|null; customer_key?:string|null; payment_provider?:string; cashfree_session_id?:string|null; cashfree_environment?:'sandbox'|'production'|null; id:string; chat_id:string; username:string; hours:number; amount:number; status:string; account_id:string|null; created_at:string; claimed_at:string|null; approved_at:string|null; expires_at:string|null; delivered_at:string|null; error:string|null; source:string; access_token:string|null; customer_contact:string|null; payment_reference:string|null; proof_data_url:string|null; has_proof?:number; coupon_booking?:number; coupon_id?:string|null; duration_minutes?:number|null; history_hidden:number };
 export const PRICES: Record<number,number> = {0.5:70,1:100,2:150,3:200,168:750,720:1800};
+export const directPlans = [
+ {hours:24,label:'1 day',amount:null},
+ {hours:168,label:'1 week',amount:PRICES[168]},
+ {hours:720,label:'1 month',amount:PRICES[720]},
+];
+export const directOnly=(hours:number)=>directPlans.some(plan=>plan.hours===hours);
+export const directMessage='Contact the admin to check availability before paying. Pay the admin directly after confirmation.';
+export const onlinePrices=Object.fromEntries(Object.entries(PRICES).filter(([h])=>!directOnly(Number(h))));
 
 db.exec(`CREATE TABLE IF NOT EXISTS test_orders (
  id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, username TEXT NOT NULL, hours INTEGER NOT NULL,
@@ -141,7 +149,7 @@ export function createWebOrder(name:string,contact:string,hours:number,customerK
 }
 export function createManualBooking(name:string,contact:string,hours:number,amount:number,accountId:string,chatId:string):TestOrder {
  name=name.trim();contact=contact.trim();
- if(name.length<2||name.length>64||contact.length>100||!(hours===0.5||PRICES[hours])||!Number.isSafeInteger(amount)||amount<0||amount>100000)throw new Error('Enter a valid customer, duration and amount');
+ if(name.length<2||name.length>64||contact.length>100||!(hours===24||PRICES[hours])||!Number.isSafeInteger(amount)||amount<0||amount>100000)throw new Error('Enter a valid customer, duration and amount');
  if(chatId&&customerHasFailedReset(chatId))throw new Error('This customer needs admin approval before another booking');
  if(chatId||process.env.V3_PREVIEW==='true'){
   if(!/^\d{1,20}$/.test(chatId)||!db.prepare('SELECT chat_id FROM bot_visitors WHERE chat_id=?').get(chatId))throw new Error('Ask the customer to start the Telegram bot and send you their /id number');
