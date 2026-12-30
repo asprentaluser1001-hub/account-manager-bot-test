@@ -78,10 +78,29 @@ async function showProofs(chatId:string){
  const count=await sendProofPhotos(chatId);
  await say(chatId,`Rates\n\n${rateList()}\n\n${count?'':'No proof screenshots added yet.\n'}${sandboxMode?'Test only · No payment collected.':'Payment is verified by the admin before access is sent.'}`,buttons([[homeButton]]));
 }
-function welcomeText(){return `Welcome!\n\n${availabilityText()}\n\n${rateList()}\n\n${miniAppPrompt()?.text||''}\n\nTime starts at approval.\n${sandboxMode?'Test only · No payment collected.':'Payment is verified by the admin before access is sent.'}`;}
-async function showWelcome(chatId:string,firstVisit:boolean){
+const paymentWarning = [
+ '🚨 SCAM ALERT · FlingRoulette',
+ 'Someone is pretending to be the bot owner. Pay only through this bot or directly to @cb8355.',
+ 'Check the exact username before paying. Ignore payment links and QR codes from anyone else. Never share your OTP or UPI PIN.',
+].join('\n');
+
+db.exec('CREATE TABLE IF NOT EXISTS bot_warning_pins (chat_id TEXT PRIMARY KEY, message_id INTEGER NOT NULL)');
+async function pinWelcomeOnce(chatId:string,messageId:number){
+ if(!Number.isSafeInteger(messageId))return;
+ try{
+  if(db.prepare('SELECT 1 FROM bot_warning_pins WHERE chat_id=?').get(chatId))return;
+  const pinned=await api('pinChatMessage',{chat_id:chatId,message_id:messageId,disable_notification:true});
+  if(pinned===true)db.prepare('INSERT OR IGNORE INTO bot_warning_pins(chat_id,message_id) VALUES (?,?)').run(chatId,messageId);
+ }catch{
+  console.warn('[Bot] Welcome delivered but pin failed. Will retry on the next /start.');
+ }
+}
+
+function welcomeText(){return `${paymentWarning}\n\nWelcome!\n\nAvailability when sent: ${availabilityText()}\n\n${rateList()}\n\n${miniAppPrompt()?.text||''}\n\nTime starts at approval.\n${sandboxMode?'Test only · No payment collected.':'Payment is verified by the admin before access is sent.'}`;}
+async function showWelcome(chatId:string,firstVisit:boolean,pin=false){
  if(firstVisit)await sendProofPhotos(chatId);
- await say(chatId,welcomeText(),menu());
+ const sent=await say(chatId,welcomeText(),menu());
+ if(pin)await pinWelcomeOnce(chatId,sent?.message_id);
 }
 export async function uploadProof(dataUrl:string):Promise<void>{
  if(!token||!adminId)throw new Error('Configure the Telegram bot and admin ID first.');
@@ -173,7 +192,7 @@ async function handleMessage(m:any){
  if(text.startsWith('/support')){await say(chatId,'Contact the admin using the button below.',buttons([[supportButton()],[homeButton]]));return;}
  if(/^\/(start|home|menu)(?:@\w+)?(?:\s.*)?$/.test(text)||text==='🏠 Home'){
   const seen=db.prepare('SELECT chat_id FROM bot_visitors WHERE chat_id=?').get(chatId);
-  await showWelcome(chatId,!seen);
+  await showWelcome(chatId,!seen,/^\/start(?:@\w+)?(?:\s|$)/.test(text));
   if(!seen)db.prepare('INSERT OR IGNORE INTO bot_visitors VALUES (?,?)').run(chatId,new Date().toISOString());
  }
 
