@@ -15,7 +15,7 @@ export function DirectPlans({plans,contact,mini=false,only,orderId}:{
       const text=orderId?'Hi, can you check my booking '+orderId+'?':'Hi, is the '+plan.label+' package available? Please confirm the dates and price before I pay.';
       const link=contact?.startsWith('https://t.me/')?contact.split('?')[0]+'?text='+encodeURIComponent(text):contact;
       return <div key={plan.hours} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap',paddingBlock:10,borderTop:'1px solid #8295a544'}}>
-        <div><strong>{plan.label}</strong><div style={{fontSize:14}}>{plan.amount===null?'Ask for price':'₹'+plan.amount.toLocaleString('en-IN')}</div></div>
+        <div><strong>{plan.label}</strong><div style={{fontSize:14}}>{'₹'+(plan.amount??450).toLocaleString('en-IN')}</div></div>
         {link&&<a className={mini?'mini-extend':'checkout-primary'} style={{width:'auto',margin:0,padding:'10px 14px',fontSize:14,textDecoration:'none'}}
           aria-label={'Contact admin for '+plan.label} href={link} onClick={event=>{
             const app=window.Telegram?.WebApp;

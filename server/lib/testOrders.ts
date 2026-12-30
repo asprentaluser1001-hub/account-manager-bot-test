@@ -6,7 +6,7 @@ import {assertBookingWindow,releaseHold,availability} from './v5Bookings';
 export type TestOrder = { account_name?:string|null; account_email?:string|null; customer_key?:string|null; payment_provider?:string; cashfree_session_id?:string|null; cashfree_environment?:'sandbox'|'production'|null; id:string; chat_id:string; username:string; hours:number; amount:number; status:string; account_id:string|null; created_at:string; claimed_at:string|null; approved_at:string|null; expires_at:string|null; delivered_at:string|null; error:string|null; source:string; access_token:string|null; customer_contact:string|null; payment_reference:string|null; proof_data_url:string|null; has_proof?:number; coupon_booking?:number; coupon_id?:string|null; duration_minutes?:number|null; history_hidden:number };
 export const PRICES: Record<number,number> = {0.5:70,1:100,2:150,3:200,168:750,720:1800};
 export const directPlans = [
- {hours:24,label:'1 day',amount:null},
+ {hours:24,label:'1 day',amount:450},
  {hours:168,label:'1 week',amount:PRICES[168]},
  {hours:720,label:'1 month',amount:PRICES[720]},
 ];

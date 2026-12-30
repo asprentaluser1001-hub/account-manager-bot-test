@@ -51,6 +51,7 @@ for(const {hours,label} of directPlans){
  await web.goto(origin+'/checkout?new=1&hours='+hours);
  const link=web.getByRole('link',{name:'Contact admin for '+label});
  await link.waitFor();
+ if(hours===24)await web.getByText("₹450",{exact:true}).waitFor();
  assert.ok((await link.getAttribute('href')).startsWith(supportUrl+'?text='));
  assert.equal(await web.locator('form, .plan-card').count(),0);
  await web.close();

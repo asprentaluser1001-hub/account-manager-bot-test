@@ -68,6 +68,7 @@ test('Cashfree live-mode HTTP integration and IMB rollback, with mocked provider
   for(let i=0;i<7;i++)db.prepare('INSERT INTO accounts(id,name,email,password,created_at) VALUES (?,?,?,?,?)').run('sample-'+i,'Sample '+i,`sample${i}@example.invalid`,'not-live',new Date().toISOString());
   const config=await (await fetch(base+'/api/checkout/config')).json();
   assert.deepEqual(config.directPlans.map(p=>p.hours),[24,168,720]);
+  assert.deepEqual(config.directPlans.map(p=>p.amount),[450,750,1800]);
   assert.ok(config.plans.every(p=>p.hours<24));
   for(const hours of [24,168,720]){
    assert.equal((await call('/api/checkout/orders',{hours,name:'Sample Customer'})).status,409);

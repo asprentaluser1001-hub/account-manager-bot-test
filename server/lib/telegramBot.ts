@@ -26,7 +26,7 @@ export function addProof(fileId:string,kind:'photo'|'video'){
 export function removeProof(id:number){return db.prepare('DELETE FROM proof_media WHERE id=?').run(id).changes>0;}
 export function clearProofs(){db.prepare('DELETE FROM proof_media').run();}
 function duration(hours:number){return hours===0.5?'30 minutes':hours===24?'1 day':hours===168?'1 week (7 days)':hours===720?'1 month (30 days)':`${hours} hour${hours===1?'':'s'}`;}
-function rateList(){return Object.entries(onlinePrices).map(([h,p])=>`${duration(Number(h))}: ₹${p}`).join('\n')+'\n\n1 day · Ask for price\n1 week · ₹750\n1 month · ₹1,800\n'+directMessage;}
+function rateList(){return Object.entries(onlinePrices).map(([h,p])=>`${duration(Number(h))}: ₹${p}`).join('\n')+'\n\n1 day · ₹450\n1 week · ₹750\n1 month · ₹1,800\n'+directMessage;}
 function supportButton():{text:string;url?:string;callback_data?:string}{
  const username=setting('support_username');
  if(!username&&db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='payment_settings'").get()){

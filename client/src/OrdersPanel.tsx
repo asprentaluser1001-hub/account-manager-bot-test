@@ -98,6 +98,7 @@ const prices: Record<number, number> = {
   1: 100,
   2: 150,
   3: 200,
+  24: 450,
   168: 750,
   720: 1800,
 };
@@ -494,7 +495,6 @@ export default function OrdersPanel({
                 setManual({ ...manual, hours, amount: prices[hours] ?? 0 });
               }}
             >
-              <option value={24}>1 day · Enter agreed amount</option>
               {Object.entries(prices).map(([hours, price]) => (
                 <option key={hours} value={hours}>
                   {duration(Number(hours))} · {money(price)}
